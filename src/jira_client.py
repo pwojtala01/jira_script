@@ -7,7 +7,7 @@ from requests.auth import HTTPBasicAuth
 load_dotenv()
 
 
-def get_data() -> list[dict]:
+def get_data(jql: str) -> list[dict]:
 
     EMAIL = os.getenv("EMAIL")
     API_TOKEN = os.getenv("API_TOKEN")
@@ -16,7 +16,7 @@ def get_data() -> list[dict]:
         raise ValueError("Either EMAIL or API_TOKEN env variables are missing.")
 
     JIRA_URL = "https://focustelecom.atlassian.net"
-    MAX_RESULT = 1
+    MAX_RESULT = 10
 
     # Autoryzacja i nagłówki
     auth = HTTPBasicAuth(EMAIL, API_TOKEN)
@@ -24,8 +24,10 @@ def get_data() -> list[dict]:
 
     # 1. Pobierz najnowsze zgłoszenie z projektu MAINT
     search_url = f"{JIRA_URL}/rest/api/3/search"
-    jql = "project = FTORG ORDER BY created DESC"  # np FTORG
+    # jql = "project = FTORG ORDER BY created DESC"  # np FTORG
     params = {"jql": jql, "maxResults": str(MAX_RESULT), "fields": "key"}
+
+    print("Wysyłam zapytanie z JQL:", jql)
 
     response = requests.get(search_url, headers=headers, params=params, auth=auth)
 
@@ -42,7 +44,8 @@ def get_data() -> list[dict]:
     all_issues_data = []
     for issue in issues:
         fields = ["summary", "labels"]
-        issue_key = "FTORG-1122"
+        issue_key = issue["key"]
+        print(issue_key)
 
         issue_url = f"{JIRA_URL}/rest/api/3/issue/{issue_key}"
         issue_params = {
@@ -70,12 +73,7 @@ def get_data() -> list[dict]:
 
         for c in comments:
             author = c["author"]["displayName"]
-            content = c["body"]["content"]
-            if content and content[0]["content"]:
-                text = content[0]["content"][0].get("text", "[brak treści]")
-            else:
-                text = "[brak treści]"
-
+            text = extract_text_from_comment(c["body"])
             comment_list.append({"author": author, "text": text})
 
         # Historia zmian statusu
@@ -107,3 +105,21 @@ def get_data() -> list[dict]:
         all_issues_data.append(issue_data)
 
     return all_issues_data
+
+
+def extract_text_from_comment(body: dict) -> str:
+    def extract_from_node(node: list) -> list:
+        parts = []
+        if isinstance(node, dict):
+            if node.get("type") == "text":
+                parts.append(node.get("text", ""))
+            for child in node.get("content", []):
+                parts.extend(extract_from_node(child))
+        elif isinstance(node, list):
+            for item in node:
+                parts.extend(extract_from_node(item))
+        return parts
+
+    content = body.get("content", [])
+    text_parts = extract_from_node(content)
+    return " ".join(text_parts).strip() or "[brak treści]"
