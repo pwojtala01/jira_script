@@ -1,5 +1,34 @@
 # jira_script
 
+## API Token
+
+To generate API token follow these steps:
+
+1. Click on your profile picture in top right corner on the Jira page and go to "Manage account settings",
+2. Next, go to Security,
+3. In API tokens tab click "Create and manage API tokens", 
+4. At the top of the page click "Create API token",
+5. Copy and save generated token.
+
+To add your API token to app follow these steps:
+
+1. Create .env file in main project directory,
+2. Fill out your .env file according to the template below:
+```
+EMAIL={jira_email}
+API_TOKEN={jira_api_token}
+```
+
+## Checkers
+
+1. Install dev-requirements, by using:
+```bash
+$ pip3 install -r requirements-dev.txt
+``` 
+2. Install pre-commit, by using pre-commit install
+```bash
+$ pre-commit install
+```
 
 ## Installation (Linux)
 
@@ -18,7 +47,7 @@ $ source venv/bin/activate
 Install requirements
 
 ```bash
-$ pip3 install -m requirements.txt
+$ pip3 install -r requirements.txt
 ```
 
 Run script using the following command:

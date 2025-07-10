@@ -1,15 +1,20 @@
 import os
-import json
+
 import requests
 from dotenv import load_dotenv
 from requests.auth import HTTPBasicAuth
 
 load_dotenv()
 
-def get_data():
+
+def get_data() -> list[dict]:
 
     EMAIL = os.getenv("EMAIL")
     API_TOKEN = os.getenv("API_TOKEN")
+
+    if EMAIL is None or API_TOKEN is None:
+        raise ValueError("Either EMAIL or API_TOKEN env variables are missing.")
+
     JIRA_URL = "https://focustelecom.atlassian.net"
     MAX_RESULT = 1
 
@@ -19,8 +24,8 @@ def get_data():
 
     # 1. Pobierz najnowsze zgłoszenie z projektu MAINT
     search_url = f"{JIRA_URL}/rest/api/3/search"
-    jql = "project = FTORG ORDER BY created DESC" # np FTORG
-    params = {"jql": jql, "maxResults": MAX_RESULT, "fields": "key"}
+    jql = "project = FTORG ORDER BY created DESC"  # np FTORG
+    params = {"jql": jql, "maxResults": str(MAX_RESULT), "fields": "key"}
 
     response = requests.get(search_url, headers=headers, params=params, auth=auth)
 
@@ -42,7 +47,7 @@ def get_data():
         issue_url = f"{JIRA_URL}/rest/api/3/issue/{issue_key}"
         issue_params = {
             "expand": "changelog",
-            "fields": ",".join(fields + ["comment"])  # dodanie komentarzy jawnie
+            "fields": ",".join(fields + ["comment"]),  # dodanie komentarzy jawnie
         }
 
         issue_resp = requests.get(issue_url, headers=headers, params=issue_params, auth=auth)
@@ -53,13 +58,13 @@ def get_data():
 
         data = issue_resp.json()
 
-        #Tytuł
+        # Tytuł
         summary = data["fields"].get("summary", "[brak]")
 
-        #Labelki
+        # Labelki
         labels = data["fields"].get("labels", [])
 
-        #Komentarze
+        # Komentarze
         comments = data["fields"].get("comment", {}).get("comments", [])
         comment_list = []
 
@@ -71,12 +76,9 @@ def get_data():
             else:
                 text = "[brak treści]"
 
-            comment_list.append({
-                "author": author,
-                "text": text
-            })
+            comment_list.append({"author": author, "text": text})
 
-        #Historia zmian statusu
+        # Historia zmian statusu
         status_history = []
         for history in data["changelog"]["histories"]:
             for item in history["items"]:
@@ -86,19 +88,21 @@ def get_data():
                     from_status = item["fromString"]
                     to_status = item["toString"]
 
-                    status_history.append({
-                        "author": author,
-                        "from_status": from_status,
-                        "to_status": to_status,
-                        "changed_at": changed_at
-                    })
+                    status_history.append(
+                        {
+                            "author": author,
+                            "from_status": from_status,
+                            "to_status": to_status,
+                            "changed_at": changed_at,
+                        }
+                    )
 
         issue_data = {
             "key": issue_key,
             "summary": summary,
             "labels": labels,
             "comments": comment_list,
-            "status_history": status_history
+            "status_history": status_history,
         }
         all_issues_data.append(issue_data)
 
