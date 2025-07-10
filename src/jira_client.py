@@ -42,7 +42,7 @@ def get_data() -> list[dict]:
     all_issues_data = []
     for issue in issues:
         fields = ["summary", "labels"]
-        issue_key = "FTORG-1116"
+        issue_key = "FTORG-1122"
 
         issue_url = f"{JIRA_URL}/rest/api/3/issue/{issue_key}"
         issue_params = {

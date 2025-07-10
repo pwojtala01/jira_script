@@ -1,9 +1,10 @@
 import csv
+import json
 
 from jira_client import get_data
 
 data = get_data()
-# print(json.dumps(data, indent=2, ensure_ascii=False))
+print(json.dumps(data, indent=2, ensure_ascii=False))
 with open("data.csv", mode="w", newline="", encoding="utf-8") as f:
     writer = csv.writer(f, delimiter=";")
 
@@ -26,7 +27,12 @@ with open("data.csv", mode="w", newline="", encoding="utf-8") as f:
         summary = task["summary"]
         labels = task["labels"]
 
-        for comment in task["comments"]:
+        comments = task["comments"] or [{"author": "", "text": ""}]
+        status_history = task["status_history"] or [
+            {"author": "", "from_status": "", "to_status": "", "changed_at": ""}
+        ]
+
+        for comment in comments:
             c_author = comment["author"]
             c_text = comment["text"]
 
