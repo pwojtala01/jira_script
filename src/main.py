@@ -1,10 +1,15 @@
+import argparse
 import csv
 import json
 
 from jira_client import get_data
 
-data = get_data()
+parser = argparse.ArgumentParser()
+parser.add_argument("--jql", type=str, required=True, help="JQL query string")
+args = parser.parse_args()
+data = get_data(args.jql)
 print(json.dumps(data, indent=2, ensure_ascii=False))
+
 with open("data.csv", mode="w", newline="", encoding="utf-8") as f:
     writer = csv.writer(f, delimiter=";")
 

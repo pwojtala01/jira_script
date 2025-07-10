@@ -25,7 +25,7 @@ API_TOKEN={jira_api_token}
 ```bash
 $ pip3 install -r requirements-dev.txt
 ``` 
-2. Install pre-commit, by using pre-commit install
+2. Install pre-commit, by using:
 ```bash
 $ pre-commit install
 ```
@@ -44,7 +44,7 @@ Activate virtual environment using command:
 $ source venv/bin/activate
 ```
 
-Install requirements
+Install requirements:
 
 ```bash
 $ pip3 install -r requirements.txt
