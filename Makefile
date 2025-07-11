@@ -19,8 +19,9 @@ lint:
 	isort --check-only $(SRC)
 	flake8 $(SRC)
 	mypy $(SRC)
-	ruff $(SRC)
+	ruff check $(SRC)
 
 format:
 	black $(SRC)
 	isort $(SRC)
+	ruff check $(SRC) --fix

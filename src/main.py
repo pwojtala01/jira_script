@@ -2,7 +2,7 @@
 
 import argparse
 
-from jira_client import console_renderer, csv_renderer, generate_status_graph, get_data
+from src.jira_client import console_renderer, csv_renderer, generate_status_graph, get_data
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--jql", type=str, required=True, help="JQL query string")

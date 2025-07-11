@@ -1,0 +1,24 @@
+"""model.py."""
+
+from datetime import datetime, timedelta
+
+from pydantic import BaseModel
+
+
+class StatusChange(BaseModel):
+    """Status change data model."""
+
+    author: str
+    from_status: str | None
+    to_status: str
+    changed_at: datetime
+    time_spent: timedelta = timedelta(0)
+
+
+class IssueData(BaseModel):
+    """Issue data model."""
+
+    key: str
+    summary: str
+    status_history: list[StatusChange]
+    assignee: str

@@ -10,6 +10,7 @@ line_length = 120
 [tool.mypy]
 python_version = "3.13"
 strict = true
+mypy_path = ["src"]
 plugins = ["pydantic.mypy"]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
@@ -20,8 +21,8 @@ warn_unused_configs = true
 warn_return_any = true
 show_error_codes = true
 no_implicit_optional = true
-#ignore_missing_imports = true
 check_untyped_defs = true
+ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 120
@@ -31,7 +32,7 @@ exclude = ["venv", "__pycache__"]
 
 [tool.ruff.lint]
 select = ["ALL"]
-ignore = ["D203", "D212", "ANN101", "ANN102"]
+ignore = ["D203", "D212"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

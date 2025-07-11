@@ -7,18 +7,20 @@ import re
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
 
 import requests
 from dotenv import load_dotenv
 from graphviz import Digraph
 from requests.auth import HTTPBasicAuth
 
+from src.model import IssueData, StatusChange
+
 load_dotenv()
 logger = logging.getLogger(__name__)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 
 
-def get_data(jql: str) -> list[dict[str, Any]]:
+def get_data(jql: str) -> list[IssueData]:
     """Getting data from Jira."""
     email = os.getenv("EMAIL")
     api_token = os.getenv("API_TOKEN")
@@ -83,55 +85,37 @@ def get_data(jql: str) -> list[dict[str, Any]]:
         for history in data["changelog"]["histories"]:
             for item in history["items"]:
                 if item["field"] == "status":
+                    author = history.get("author", {}).get("displayName", "")
                     changed_at = history["created"]
                     from_status = item["fromString"]
                     to_status = item["toString"]
                     status_history.append(
-                        {
-                            "from_status": from_status,
-                            "to_status": to_status,
-                            "changed_at": changed_at,
-                            "time_spent": "",
-                        },
+                        StatusChange(
+                            author=author,
+                            from_status=from_status,
+                            to_status=to_status,
+                            changed_at=changed_at,
+                            time_spent=timedelta(0),
+                        ),
                     )
 
-        status_history.sort(key=lambda x: x["changed_at"])
+        status_history.sort(key=lambda x: x.changed_at)
 
         for i in range(len(status_history) - 1):
-            current_change = status_history[i]["changed_at"]
-            next_change = status_history[i + 1]["changed_at"]
+            current_change = status_history[i].changed_at
+            next_change = status_history[i + 1].changed_at
             time_spent = calculate_status_time(current_change, next_change)
-            status_history[i]["time_spent"] = time_spent
+            status_history[i].time_spent = time_spent
 
-        issue_data = {
-            "key": issue_key,
-            "summary": summary,
-            "status_history": status_history,
-            "assignee": assignee,
-        }
-        all_issues_data.append(issue_data)
+        issue_obj = IssueData(key=issue_key, summary=summary, status_history=status_history, assignee=assignee)
+        all_issues_data.append(issue_obj)
 
     return all_issues_data
 
 
-def calculate_status_time(current_time: str, next_time: str) -> str:
+def calculate_status_time(current_time: datetime, next_time: datetime) -> timedelta:
     """Calculating status time. From -> To (calculated time for TO status)."""
-    current_t = datetime.fromisoformat(current_time[:-5])
-    next_t = datetime.fromisoformat(next_time[:-5])
-    delta = next_t - current_t
-    days = delta.days
-    hours = delta.seconds // 3600
-    minutes = (delta.seconds % 3600) // 60
-    parts = []
-    if days > 0:
-        parts.append(f"{days} days")
-    if hours > 0:
-        parts.append(f"{hours} hours")
-    if minutes > 0:
-        parts.append(f"{minutes} minutes")
-    if days == 0 and hours == 0 and minutes == 0:
-        return "instant"
-    return " ".join(parts)
+    return next_time - current_time
 
 
 def parse_time_spent(time_str: str) -> timedelta:
@@ -155,16 +139,33 @@ def parse_time_spent(time_str: str) -> timedelta:
     return timedelta(days=days, hours=hours, minutes=minutes)
 
 
-def console_renderer(data: list[dict[str, Any]]) -> None:
+def format_timedelta(td: timedelta) -> str:
+    """Formatting time delta and returning as str."""
+    days = td.days
+    hours = td.seconds // 3600
+    minutes = (td.seconds % 3600) // 60
+
+    parts = []
+    if days > 0:
+        parts.append(f"{days} days")
+    if hours > 0:
+        parts.append(f"{hours} hours")
+    if minutes > 0:
+        parts.append(f"{minutes} minutes")
+
+    return " ".join(parts) if parts else "instant"
+
+
+def console_renderer(data: list[IssueData]) -> None:
     """Rendering data to console."""
     for d in data:
         full_status_time = timedelta(0)
-        logger.info("Zgłoszenie: %s", d["key"])
-        logger.info("Osoba przypisana: %s", d["assignee"])
+        logger.info("Zgłoszenie: %s", d.key)
+        logger.info("Osoba przypisana: %s", d.assignee)
         logger.info("Przypływ statusów")
-        for status in d["status_history"]:
-            logger.info("%s -> %s : %s", status["from_status"], status["to_status"], status["time_spent"])
-            full_status_time += parse_time_spent(status["time_spent"])
+        for status in d.status_history:
+            logger.info("%s -> %s : %s", status.from_status, status.to_status, format_timedelta(status.time_spent))
+            full_status_time += status.time_spent
 
         total_seconds = int(full_status_time.total_seconds())
         days = total_seconds // 86400
@@ -175,7 +176,7 @@ def console_renderer(data: list[dict[str, Any]]) -> None:
         logger.info("")
 
 
-def csv_renderer(data: list[dict[str, Any]]) -> None:
+def csv_renderer(data: list[IssueData]) -> None:
     """Saving status to .csv."""
     path = Path("data.csv")
     with path.open(mode="w", newline="", encoding="utf-8") as f:
@@ -185,16 +186,16 @@ def csv_renderer(data: list[dict[str, Any]]) -> None:
 
         for task in data:
             full_status_time = timedelta(0)
-            key = task["key"]
-            summary = task["summary"]
-            assignee = task["assignee"]
+            key = task.key
+            summary = task.summary
+            assignee = task.assignee
 
             status_transitions = []
 
-            for status in task["status_history"]:
-                transition = f"{status['from_status']} -> {status['to_status']}"
-                time = status["time_spent"]
-                full_status_time += parse_time_spent(time)
+            for status in task.status_history:
+                transition = f"{status.from_status} -> {status.to_status}"
+                time = status.time_spent
+                full_status_time += time
                 status_transitions.append(f"{transition} : {time}")
 
             total_seconds = int(full_status_time.total_seconds())
@@ -206,19 +207,19 @@ def csv_renderer(data: list[dict[str, Any]]) -> None:
             writer.writerow([key, summary, assignee, " | ".join(status_transitions), full_time_str])
 
 
-def generate_status_graph(all_issues_data: list[dict[str, Any]], output_dir: str = "status_graphs") -> None:
+def generate_status_graph(all_issues_data: list[IssueData], output_dir: str = "status_graphs") -> None:
     """Generating status graph."""
     Path(output_dir).mkdir(parents=True, exist_ok=True)
     for issue_data in all_issues_data:
-        issue_key = issue_data["key"]
+        issue_key = issue_data.key
         dot = Digraph(comment=f"Status flow for {issue_key}")
         dot.attr(rankdir="LR")
 
-        for status in issue_data["status_history"]:
-            from_status = status["from_status"]
-            to_status = status["to_status"]
-            time_spent = status.get("time_spent", "instant") or "instant"
-            dot.edge(from_status, to_status, label=time_spent)
+        for status in issue_data.status_history:
+            from_status = status.from_status
+            to_status = status.to_status
+            time_spent = status.time_spent
+            dot.edge(from_status, to_status, label=format_timedelta(time_spent))
 
         filename = Path(output_dir) / f"{issue_key}_status_flow"
         dot.render(filename, format="png", cleanup=True)
