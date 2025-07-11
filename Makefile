@@ -1,4 +1,4 @@
-.PHONY: all_maint ftorg_epic
+.PHONY: all_maint ftorg_epic ftorg_stast bugs lint format
 
 all_maint:
 	python3 src/main.py --jql "project = MAINT AND status != Done ORDER BY created DESC"
@@ -11,3 +11,16 @@ ftorg_stask:
 
 bugs:
 	python3 src/main.py --jql "issuekey = BUGS-2272"
+
+SRC = src
+
+lint:
+	black --check $(SRC)
+	isort --check-only $(SRC)
+	flake8 $(SRC)
+	mypy $(SRC)
+	ruff $(SRC)
+
+format:
+	black $(SRC)
+	isort $(SRC)

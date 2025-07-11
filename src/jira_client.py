@@ -1,7 +1,13 @@
+"""Requesting and analyzing Jira statuses."""
+
 import csv
+import logging
 import os
 import re
+import sys
 from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
 
 import requests
 from dotenv import load_dotenv
@@ -9,57 +15,60 @@ from graphviz import Digraph
 from requests.auth import HTTPBasicAuth
 
 load_dotenv()
+logger = logging.getLogger(__name__)
 
 
-def get_data(jql: str) -> list[dict]:
+def get_data(jql: str) -> list[dict[str, Any]]:
+    """Getting data from Jira."""
+    email = os.getenv("EMAIL")
+    api_token = os.getenv("API_TOKEN")
+    http_status_ok = 200
 
-    EMAIL = os.getenv("EMAIL")
-    API_TOKEN = os.getenv("API_TOKEN")
+    if email is None or api_token is None:
+        error_msg = "Missing email or api_token env variables."
+        raise ValueError(error_msg)
 
-    if EMAIL is None or API_TOKEN is None:
-        raise ValueError("Either EMAIL or API_TOKEN env variables are missing.")
-
-    JIRA_URL = "https://focustelecom.atlassian.net"
-    MAX_RESULT = 15
+    jira_url = "https://focustelecom.atlassian.net"
+    max_result = 15
 
     # Autoryzacja i nagłówki
-    auth = HTTPBasicAuth(EMAIL, API_TOKEN)
+    auth = HTTPBasicAuth(email, api_token)
     headers = {"Accept": "application/json"}
 
     # Pobierz najnowsze zgłoszenie z projektu MAINT
-    search_url = f"{JIRA_URL}/rest/api/3/search"
-    params = {"jql": jql, "maxResults": str(MAX_RESULT), "fields": "key"}
+    search_url = f"{jira_url}/rest/api/3/search"
+    params = {"jql": jql, "maxResults": str(max_result), "fields": "key"}
 
-    print("Wysyłam zapytanie z JQL:", jql)
+    logger.info("Wysyłam zapytania z JQL: %s", jql)
 
-    response = requests.get(search_url, headers=headers, params=params, auth=auth)
+    response = requests.get(search_url, headers=headers, params=params, auth=auth, timeout=10)
 
-    if response.status_code != 200:
-        print(f"Błąd podczas pobierania zgłoszeń: {response.status_code} - {response.text}")
-        exit()
+    if response.status_code != http_status_ok:
+        logger.info("Błąd podczas pobierania zgłoszeń: %s - %s", response.status_code, response.text)
+        sys.exit()
 
     issues = response.json().get("issues", [])
     if not issues:
-        print("Brak zgłoszeń w projekcie MAINT.")
-        exit()
+        logger.info("Brak zgłoszeń w projekcie MAINT")
+        sys.exit()
 
     # Przetwarzanie zgłoszeń
     all_issues_data = []
     for issue in issues:
         fields = ["summary", "assignee"]
         issue_key = issue["key"]
-        print(issue_key)
+        logger.info(issue_key)
 
-        issue_url = f"{JIRA_URL}/rest/api/3/issue/{issue_key}"
+        issue_url = f"{jira_url}/rest/api/3/issue/{issue_key}"
         issue_params = {
             "expand": "changelog",
             "fields": ",".join(fields),  # dodanie komentarzy jawnie
         }
 
-        issue_resp = requests.get(issue_url, headers=headers, params=issue_params, auth=auth)
+        issue_resp = requests.get(issue_url, headers=headers, params=issue_params, auth=auth, timeout=10)
 
-        if issue_resp.status_code != 200:
-            print(f"Błąd szczegółów zgłoszenia: {issue_resp.status_code} - {issue_resp.text}")
+        if issue_resp.status_code != http_status_ok:
+            logger.info("Błąd szczegółów zgłoszenia: %s - %s", issue_resp.status_code, issue_resp.text)
             continue
 
         data = issue_resp.json()
@@ -67,17 +76,13 @@ def get_data(jql: str) -> list[dict]:
         # Tytuł i assignee
         summary = data["fields"].get("summary", "[brak]")
         assignee_field = data["fields"].get("assignee")
-        if assignee_field is None:
-            assignee = "[nieprzypisany]"
-        else:
-            assignee = assignee_field.get("displayName", "[nieprzypisany]")
+        assignee = "[nieprzypisany]" if assignee_field is None else assignee_field.get("displayName", "[nieprzypisany]")
 
         # Historia zmian statusu
         status_history = []
         for history in data["changelog"]["histories"]:
             for item in history["items"]:
                 if item["field"] == "status":
-                    # author = history.get("author", {}).get("displayName", "")
                     changed_at = history["created"]
                     from_status = item["fromString"]
                     to_status = item["toString"]
@@ -87,7 +92,7 @@ def get_data(jql: str) -> list[dict]:
                             "to_status": to_status,
                             "changed_at": changed_at,
                             "time_spent": "",
-                        }
+                        },
                     )
 
         status_history.sort(key=lambda x: x["changed_at"])
@@ -110,6 +115,7 @@ def get_data(jql: str) -> list[dict]:
 
 
 def calculate_status_time(current_time: str, next_time: str) -> str:
+    """Calculating status time. From -> To (calculated time for TO status)."""
     current_t = datetime.fromisoformat(current_time[:-5])
     next_t = datetime.fromisoformat(next_time[:-5])
     delta = next_t - current_t
@@ -129,6 +135,7 @@ def calculate_status_time(current_time: str, next_time: str) -> str:
 
 
 def parse_time_spent(time_str: str) -> timedelta:
+    """Parsing time from str to int."""
     if not time_str:
         return timedelta(0)
 
@@ -148,14 +155,15 @@ def parse_time_spent(time_str: str) -> timedelta:
     return timedelta(days=days, hours=hours, minutes=minutes)
 
 
-def console_renderer(data: list) -> None:
+def console_renderer(data: list[dict[str, Any]]) -> None:
+    """Rendering data to console."""
     for d in data:
         full_status_time = timedelta(0)
-        print(f"Zgłoszenie: {d['key']}")
-        print(f"Osoba przypisana: {d['assignee']}")
-        print("Przypływ statusów")
+        logger.info("Zgłoszenie: %s", d["key"])
+        logger.info("Osoba przypisana: %s", d["assignee"])
+        logger.info("Przypływ statusów")
         for status in d["status_history"]:
-            print(f"\t{status['from_status']} -> {status['to_status']} : {status['time_spent']}")
+            logger.info("%s -> %s : %s", status["from_status"], status["to_status"], status["time_spent"])
             full_status_time += parse_time_spent(status["time_spent"])
 
         total_seconds = int(full_status_time.total_seconds())
@@ -163,12 +171,14 @@ def console_renderer(data: list) -> None:
         hours = (total_seconds % 86400) // 3600
         minutes = (total_seconds % 3600) // 60
 
-        print(f"Całkowity czas cyklu: {days} days {hours} hours {minutes} minutes")
-        print()
+        logger.info("Całkowity czas cyklu: %s d %s h %s m", days, hours, minutes)
+        logger.info("")
 
 
-def csv_renderer(data: list) -> None:
-    with open("data.csv", mode="w", newline="", encoding="utf-8") as f:
+def csv_renderer(data: list[dict[str, Any]]) -> None:
+    """Saving status to .csv."""
+    path = Path("data.csv")
+    with path.open(mode="w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f, delimiter=";")
 
         writer.writerow(["Issue Key", "Summary", "Assignee", "Status transitions and times", "Full time spent"])
@@ -196,7 +206,9 @@ def csv_renderer(data: list) -> None:
             writer.writerow([key, summary, assignee, " | ".join(status_transitions), full_time_str])
 
 
-def generate_status_graph(all_issues_data: list[dict]) -> None:
+def generate_status_graph(all_issues_data: list[dict[str, Any]], output_dir: str = "status_graphs") -> None:
+    """Generating status graph."""
+    Path(output_dir).mkdir(parents=True, exist_ok=True)
     for issue_data in all_issues_data:
         issue_key = issue_data["key"]
         dot = Digraph(comment=f"Status flow for {issue_key}")
@@ -208,5 +220,5 @@ def generate_status_graph(all_issues_data: list[dict]) -> None:
             time_spent = status.get("time_spent", "instant") or "instant"
             dot.edge(from_status, to_status, label=time_spent)
 
-        filename = f"{issue_key}_status_flow"
+        filename = Path(output_dir) / f"{issue_key}_status_flow"
         dot.render(filename, format="png", cleanup=True)

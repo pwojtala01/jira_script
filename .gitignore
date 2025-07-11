@@ -1,4 +1,4 @@
 .env
 data.csv
 venv
-*.png
+status_graphs

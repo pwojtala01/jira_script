@@ -4,3 +4,5 @@ flake8
 mypy
 types-requests
 pre-commit
+ruff
+pydantic
