@@ -8,3 +8,6 @@ ftorg_epic:
 
 ftorg_stask:
 	python3 src/main.py --jql "issuekey = FTORG-1122"
+
+bugs:
+	python3 src/main.py --jql "issuekey = BUGS-2272"

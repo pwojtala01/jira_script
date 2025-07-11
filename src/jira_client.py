@@ -1,7 +1,11 @@
+import csv
 import os
+import re
+from datetime import datetime, timedelta
 
 import requests
 from dotenv import load_dotenv
+from graphviz import Digraph
 from requests.auth import HTTPBasicAuth
 
 load_dotenv()
@@ -16,15 +20,14 @@ def get_data(jql: str) -> list[dict]:
         raise ValueError("Either EMAIL or API_TOKEN env variables are missing.")
 
     JIRA_URL = "https://focustelecom.atlassian.net"
-    MAX_RESULT = 10
+    MAX_RESULT = 15
 
     # Autoryzacja i nagłówki
     auth = HTTPBasicAuth(EMAIL, API_TOKEN)
     headers = {"Accept": "application/json"}
 
-    # 1. Pobierz najnowsze zgłoszenie z projektu MAINT
+    # Pobierz najnowsze zgłoszenie z projektu MAINT
     search_url = f"{JIRA_URL}/rest/api/3/search"
-    # jql = "project = FTORG ORDER BY created DESC"  # np FTORG
     params = {"jql": jql, "maxResults": str(MAX_RESULT), "fields": "key"}
 
     print("Wysyłam zapytanie z JQL:", jql)
@@ -40,17 +43,17 @@ def get_data(jql: str) -> list[dict]:
         print("Brak zgłoszeń w projekcie MAINT.")
         exit()
 
-    # 2. Przetwarzanie zgłoszeń
+    # Przetwarzanie zgłoszeń
     all_issues_data = []
     for issue in issues:
-        fields = ["summary", "labels"]
+        fields = ["summary", "assignee"]
         issue_key = issue["key"]
         print(issue_key)
 
         issue_url = f"{JIRA_URL}/rest/api/3/issue/{issue_key}"
         issue_params = {
             "expand": "changelog",
-            "fields": ",".join(fields + ["comment"]),  # dodanie komentarzy jawnie
+            "fields": ",".join(fields),  # dodanie komentarzy jawnie
         }
 
         issue_resp = requests.get(issue_url, headers=headers, params=issue_params, auth=auth)
@@ -61,65 +64,149 @@ def get_data(jql: str) -> list[dict]:
 
         data = issue_resp.json()
 
-        # Tytuł
+        # Tytuł i assignee
         summary = data["fields"].get("summary", "[brak]")
-
-        # Labelki
-        labels = data["fields"].get("labels", [])
-
-        # Komentarze
-        comments = data["fields"].get("comment", {}).get("comments", [])
-        comment_list = []
-
-        for c in comments:
-            author = c["author"]["displayName"]
-            text = extract_text_from_comment(c["body"])
-            comment_list.append({"author": author, "text": text})
+        assignee_field = data["fields"].get("assignee")
+        if assignee_field is None:
+            assignee = "[nieprzypisany]"
+        else:
+            assignee = assignee_field.get("displayName", "[nieprzypisany]")
 
         # Historia zmian statusu
         status_history = []
         for history in data["changelog"]["histories"]:
             for item in history["items"]:
                 if item["field"] == "status":
-                    author = history.get("author", {}).get("displayName", "")
+                    # author = history.get("author", {}).get("displayName", "")
                     changed_at = history["created"]
                     from_status = item["fromString"]
                     to_status = item["toString"]
-
                     status_history.append(
                         {
-                            "author": author,
                             "from_status": from_status,
                             "to_status": to_status,
                             "changed_at": changed_at,
+                            "time_spent": "",
                         }
                     )
+
+        status_history.sort(key=lambda x: x["changed_at"])
+
+        for i in range(len(status_history) - 1):
+            current_change = status_history[i]["changed_at"]
+            next_change = status_history[i + 1]["changed_at"]
+            time_spent = calculate_status_time(current_change, next_change)
+            status_history[i]["time_spent"] = time_spent
 
         issue_data = {
             "key": issue_key,
             "summary": summary,
-            "labels": labels,
-            "comments": comment_list,
             "status_history": status_history,
+            "assignee": assignee,
         }
         all_issues_data.append(issue_data)
 
     return all_issues_data
 
 
-def extract_text_from_comment(body: dict) -> str:
-    def extract_from_node(node: list) -> list:
-        parts = []
-        if isinstance(node, dict):
-            if node.get("type") == "text":
-                parts.append(node.get("text", ""))
-            for child in node.get("content", []):
-                parts.extend(extract_from_node(child))
-        elif isinstance(node, list):
-            for item in node:
-                parts.extend(extract_from_node(item))
-        return parts
+def calculate_status_time(current_time: str, next_time: str) -> str:
+    current_t = datetime.fromisoformat(current_time[:-5])
+    next_t = datetime.fromisoformat(next_time[:-5])
+    delta = next_t - current_t
+    days = delta.days
+    hours = delta.seconds // 3600
+    minutes = (delta.seconds % 3600) // 60
+    parts = []
+    if days > 0:
+        parts.append(f"{days} days")
+    if hours > 0:
+        parts.append(f"{hours} hours")
+    if minutes > 0:
+        parts.append(f"{minutes} minutes")
+    if days == 0 and hours == 0 and minutes == 0:
+        return "instant"
+    return " ".join(parts)
 
-    content = body.get("content", [])
-    text_parts = extract_from_node(content)
-    return " ".join(text_parts).strip() or "[brak treści]"
+
+def parse_time_spent(time_str: str) -> timedelta:
+    if not time_str:
+        return timedelta(0)
+
+    days = hours = minutes = 0
+
+    day_match = re.search(r"(\d+)\s*days?", time_str)
+    hour_match = re.search(r"(\d+)\s*hours?", time_str)
+    minute_match = re.search(r"(\d+)\s*minutes?", time_str)
+
+    if day_match:
+        days = int(day_match.group(1))
+    if hour_match:
+        hours = int(hour_match.group(1))
+    if minute_match:
+        minutes = int(minute_match.group(1))
+
+    return timedelta(days=days, hours=hours, minutes=minutes)
+
+
+def console_renderer(data: list) -> None:
+    for d in data:
+        full_status_time = timedelta(0)
+        print(f"Zgłoszenie: {d['key']}")
+        print(f"Osoba przypisana: {d['assignee']}")
+        print("Przypływ statusów")
+        for status in d["status_history"]:
+            print(f"\t{status['from_status']} -> {status['to_status']} : {status['time_spent']}")
+            full_status_time += parse_time_spent(status["time_spent"])
+
+        total_seconds = int(full_status_time.total_seconds())
+        days = total_seconds // 86400
+        hours = (total_seconds % 86400) // 3600
+        minutes = (total_seconds % 3600) // 60
+
+        print(f"Całkowity czas cyklu: {days} days {hours} hours {minutes} minutes")
+        print()
+
+
+def csv_renderer(data: list) -> None:
+    with open("data.csv", mode="w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f, delimiter=";")
+
+        writer.writerow(["Issue Key", "Summary", "Assignee", "Status transitions and times", "Full time spent"])
+
+        for task in data:
+            full_status_time = timedelta(0)
+            key = task["key"]
+            summary = task["summary"]
+            assignee = task["assignee"]
+
+            status_transitions = []
+
+            for status in task["status_history"]:
+                transition = f"{status['from_status']} -> {status['to_status']}"
+                time = status["time_spent"]
+                full_status_time += parse_time_spent(time)
+                status_transitions.append(f"{transition} : {time}")
+
+            total_seconds = int(full_status_time.total_seconds())
+            days = total_seconds // 86400
+            hours = (total_seconds % 86400) // 3600
+            minutes = (total_seconds % 3600) // 60
+            full_time_str = f"{days} days {hours} hours {minutes} minutes"
+
+            writer.writerow([key, summary, assignee, " | ".join(status_transitions), full_time_str])
+
+
+def generate_status_graph(all_issues_data: list[dict]) -> None:
+    for issue_data in all_issues_data:
+        issue_key = issue_data["key"]
+        dot = Digraph(comment=f"Status flow for {issue_key}")
+        dot.attr(rankdir="LR")
+
+        for status in issue_data["status_history"]:
+            from_status = status["from_status"]
+            to_status = status["to_status"]
+            time_spent = status.get("time_spent", "instant") or "instant"
+            dot.edge(from_status, to_status, label=time_spent)
+
+        filename = f"{issue_key}_status_flow"
+        dot.render(filename, format="png", cleanup=True)
