@@ -1,16 +1,16 @@
 .PHONY: all_maint ftorg_epic ftorg_stast bugs lint format
 
 all_maint:
-	python3 src/main.py --jql "project = MAINT AND status != Done ORDER BY created DESC"
+	python3 -m src.main --jql "project = MAINT AND status != Done ORDER BY created DESC" --limit 120
 
 ftorg_epic:
-	python3 src/main.py --jql "'Epic Link' = FTORG-1121"
+	python3 -m src.main --jql "'Epic Link' = FTORG-1121" --limit 120
 
 ftorg_stask:
-	python3 src/main.py --jql "issuekey = FTORG-1122"
+	python3 -m src.main --jql "issuekey = FTORG-1122" --limit 120
 
 bugs:
-	python3 src/main.py --jql "issuekey = BUGS-2272"
+	python3 -m src.main --jql "issuekey = BUGS-2272" --limit 120
 
 SRC = src
 
