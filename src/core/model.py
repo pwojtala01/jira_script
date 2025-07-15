@@ -1,8 +1,8 @@
-"""model.py."""
+"""src.core.model.py."""
 
 from datetime import datetime, timedelta
 
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr, HttpUrl
 
 
 class StatusChange(BaseModel):
@@ -22,3 +22,11 @@ class IssueData(BaseModel):
     summary: str
     status_history: list[StatusChange]
     assignee: str
+
+
+class Config(BaseModel):
+    """Config data model."""
+
+    email: EmailStr
+    api_token: str
+    jira_url: HttpUrl
