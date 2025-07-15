@@ -4,7 +4,7 @@ all_maint:
 	python3 -m src.main --jql "project = MAINT AND status != Done ORDER BY created DESC" --limit 120
 
 ftorg_epic:
-	python3 -m src.main --jql "'Epic Link' = FTORG-1121" --limit 120
+	python3 -m src.main --jql "'Epic Link' = FTORG-318" --limit 50 --output-type "console"
 
 ftorg_stask:
 	python3 -m src.main --jql "issuekey = FTORG-1122" --limit 120

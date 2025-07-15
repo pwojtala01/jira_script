@@ -2,3 +2,4 @@ requests
 python-dotenv
 graphviz
 pydantic
+pydantic[email]

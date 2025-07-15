@@ -1,0 +1,122 @@
+"""Requesting and analyzing Jira statuses."""
+
+import logging
+import time
+
+import requests
+from requests.auth import HTTPBasicAuth
+
+from .changelog import calc_status_time, parse_status_history
+from .model import Config, IssueData
+
+logger = logging.getLogger(__name__)
+
+
+class JiraClient:
+    """Jira client class."""
+
+    def __init__(self, config: Config) -> None:
+        """JiraClient constructor method."""
+        self.jira_url = config.jira_url
+        self.http_status_ok = 200
+
+        if config.email is None or config.api_token is None:
+            env_error = "Brak zmiennych środowiskowych (api_token lub email)."
+            raise ValueError(env_error)
+
+        self.auth = HTTPBasicAuth(config.email, config.api_token)
+        self.headers = {"Accept": "application/json"}
+
+    def get_data(self, issue_key: str) -> IssueData:
+        """Getting single Jira issue data and parsing it into IssueData."""
+        fields = ["summary", "assignee"]
+        logger.info("Pobieram szczegóły zgłoszenia: %s", issue_key)
+
+        issue_url = f"{self.jira_url}/rest/api/3/issue/{issue_key}"
+        issue_params = {
+            "expand": "changelog",
+            "fields": ",".join(fields),
+        }
+
+        issue_resp = requests.get(issue_url, headers=self.headers, params=issue_params, auth=self.auth, timeout=10)
+
+        if issue_resp.status_code != self.http_status_ok:
+            rnt_error = "Błąd szczegółów zgłoszenia %s: %s - %s", issue_key, issue_resp.status_code, issue_resp.text
+            raise RuntimeError(rnt_error)
+
+        data = issue_resp.json()
+
+        summary = data["fields"].get("summary", "[brak]")
+        assignee_field = data["fields"].get("assignee", "[brak]")
+        assignee = "[nieprzypisany]" if assignee_field is None else assignee_field.get("displayName", "[nieprzypisany]")
+
+        status_history = parse_status_history(data)
+        status_history = calc_status_time(status_history)
+
+        return IssueData(key=issue_key, summary=summary, status_history=status_history, assignee=assignee)
+
+    def get_all_data(self, jql: str, limit: int | str = "all", batch_size: int = 15) -> list[IssueData]:
+        """Gets Jira data, with pagination."""
+        start_at = 0
+        all_issues_data: list[IssueData] = []
+        total_limit = 10**9 if limit == "all" else int(limit)
+
+        search_url = f"{self.jira_url}/rest/api/3/search"
+
+        start_time = time.time()
+
+        while len(all_issues_data) < total_limit:
+            max_results = min(batch_size, total_limit - len(all_issues_data))
+            params = {
+                "jql": jql,
+                "maxResults": str(max_results),
+                "startAt": str(start_at),
+                "fields": "key",
+            }
+
+            logger.info("Wysyłam zapytanie z JQL: %s (startAt=%d)", jql, start_at)
+
+            response = requests.get(search_url, headers=self.headers, params=params, auth=self.auth, timeout=10)
+
+            if response.status_code != self.http_status_ok:
+                error_msg = f"Błąd HTTP: {response.status_code} - {response.text}"
+                logger.error(error_msg)
+                raise RuntimeError(error_msg)
+
+            data = response.json()
+            issues = data.get("issues", [])
+
+            if total_limit <= response.json().get("total", 0):
+                estimated_total = total_limit
+            else:
+                estimated_total = response.json().get("total", 0)
+
+            if not issues:
+                logger.info("Brak zgłoszeń do pobrania.")
+                break
+
+            errors = []
+            for issue in issues:
+                issue_key = issue["key"]
+                try:
+                    issue_data = self.get_data(issue_key)
+                    all_issues_data.append(issue_data)
+                except Exception as e:
+                    logger.exception("Nie udało się pobrać szczegółów zgłoszenia %s", issue_key)
+                    errors.append((issue_key, str(e)))
+
+                current = len(all_issues_data)
+                percent = (current / estimated_total) * 100 if estimated_total else 0
+                logger.info("Pobrano: %s/%s (%.1f%%)", current, estimated_total, percent)
+
+            if errors:
+                logger.warning("Nie udało się pobrać danych dla %d zgłoszeń", len(errors))
+
+            start_at += max_results
+            total = data.get("total", 0)
+            if start_at >= total:
+                break
+
+        duration = time.time() - start_time
+        logger.info("Pobrano %s zgłoszeń w czasie %.2fs", len(all_issues_data), duration)
+        return all_issues_data
