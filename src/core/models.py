@@ -1,4 +1,4 @@
-"""src.core.model.py."""
+"""src.core.models.py."""
 
 from datetime import datetime, timedelta
 
@@ -22,6 +22,7 @@ class IssueData(BaseModel):
     summary: str
     status_history: list[StatusChange]
     assignee: str
+    full_time: timedelta = timedelta(0)
 
 
 class Config(BaseModel):

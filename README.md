@@ -1,4 +1,4 @@
-# jira_script
+# Jira Insights Analyzer
 
 ## API Token
 
@@ -17,6 +17,7 @@ To add your API token to app follow these steps:
 ```
 EMAIL={jira_email}
 API_TOKEN={jira_api_token}
+JIRA_URL={jira_company_url}
 ```
 
 ## Checkers
@@ -25,6 +26,7 @@ API_TOKEN={jira_api_token}
 ```bash
 $ pip3 install -r requirements-dev.txt
 ``` 
+
 2. Install pre-commit, by using:
 ```bash
 $ pre-commit install
@@ -33,24 +35,56 @@ $ pre-commit install
 ## Installation (Linux)
 
 Create a virtual environment using the following command:
-
 ```bash
 $ python3 -m venv venv
 ```
 
 Activate virtual environment using command:
-
 ```bash
 $ source venv/bin/activate
 ```
 
 Install requirements:
-
 ```bash
 $ pip3 install -r requirements.txt
 ```
 
-Run script using the following command:
+Run Celery:
 ```bash
-$ python3 main.py
+$ celery -A src.core.celery_app.celery_app worker --loglevel=info -Q jira_queue
 ```
+
+Start Redis:
+```bash
+$ sudo systemctl start redis-server
+```
+
+Start and enable Redis:
+```bash
+$ sudo systemctl enable redis-server
+$ uvicorn src.main:app --reload
+```
+
+Start React:
+```bash
+$ npm start
+```
+
+#### After starting React, website will launch in your browser.
+
+## Testing (In PyCharm)
+
+1. Install test-requirements, by using:
+```bash
+$ pip3 install -r requirements-test.txt
+``` 
+
+2. Click "Current File" (next to the run button)
+3. Click "Edit Configurations..."
+4. Click "+" (Add New Configuration)
+5. From "Python tests" list choose "pytest"
+6. Set "Working directory" to root project directory
+7. Click "OK"
+8. Run tests by clicking run button
+
+#### Due to modules import conflict tests cannot be run from terminal

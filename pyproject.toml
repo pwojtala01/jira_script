@@ -3,14 +3,9 @@ line-length = 120
 target-version = ["py310"]
 skip-string-normalization = false
 
-[tool.isort]
-profile = "black"
-line_length = 120
-
 [tool.mypy]
 python_version = "3.13"
 strict = true
-mypy_path = ["src"]
 plugins = ["pydantic.mypy"]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
@@ -27,11 +22,12 @@ ignore_missing_imports = true
 [tool.ruff]
 line-length = 120
 target-version = "py310"
-src = ["core", "render", "utils"]
-exclude = ["venv", "__pycache__"]
+src = ["src", "core", "db", "models", "render", "utils", "workers"]
+exclude = ["venv", "__pycache__", "frontend", "tests", "alembic"]
 
 [tool.ruff.lint]
 select = ["ALL"]
+
 ignore = ["D203", "D212"]
 
 [tool.ruff.lint.pydocstyle]

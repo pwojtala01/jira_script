@@ -3,3 +3,11 @@ python-dotenv
 graphviz
 pydantic
 pydantic[email]
+fastapi
+uvicorn
+celery
+celery[redis]
+redis
+sqlalchemy
+psycopg2-binary
+alembic

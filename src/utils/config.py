@@ -4,7 +4,7 @@ import os
 
 from dotenv import load_dotenv
 
-from src.core.model import Config
+from src.core.models import Config
 
 
 def get_config() -> Config:

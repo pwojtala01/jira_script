@@ -1,9 +1,9 @@
 """src.render.console.py."""
 
 import logging
-from datetime import timedelta
 
-from src.core.model import IssueData
+from src.core.changelog import calc_full_task_time
+from src.core.models import IssueData
 from src.render.base import Renderer
 from src.utils.time import format_timedelta
 
@@ -17,7 +17,6 @@ class ConsoleRenderer(Renderer):
     def render(self, data: list[IssueData]) -> None:
         """Default render function."""
         for d in data:
-            full_status_time = timedelta(0)
             logger.info("Zgłoszenie: %s", d.key)
             logger.info("Osoba przypisana: %s", d.assignee)
             logger.info("Przepływ statusów")
@@ -28,7 +27,8 @@ class ConsoleRenderer(Renderer):
                     status.to_status,
                     format_timedelta(status.time_spent),
                 )
-                full_status_time += status.time_spent
+
+            full_status_time = calc_full_task_time(d.status_history)
 
             total_seconds = int(full_status_time.total_seconds())
             days = total_seconds // 86400

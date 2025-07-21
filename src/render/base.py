@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 
-from src.core.model import IssueData
+from src.core.models import IssueData
 
 
 class Renderer(ABC):

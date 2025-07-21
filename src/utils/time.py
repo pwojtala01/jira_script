@@ -1,7 +1,9 @@
 """src.utils.time.py."""
 
 import re
-from datetime import timedelta
+from datetime import date, datetime, timedelta
+
+JSONLike = dict[str, "JSONLike"] | list["JSONLike"] | str | int | float | bool | None | datetime | timedelta | date
 
 
 def parse_time_spent(time_str: str) -> timedelta:
@@ -39,4 +41,38 @@ def format_timedelta(td: timedelta) -> str:
     if minutes > 0:
         parts.append(f"{minutes} minutes")
 
-    return " ".join(parts) if parts else "instant"
+    return " ".join(parts) if parts else "less than minute"
+
+
+def convert_dates(obj: JSONLike) -> JSONLike:
+    """Recursively convert all datetime/date/timedelta objects to ISO string."""
+    if isinstance(obj, dict):
+        return {k: convert_dates(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [convert_dates(v) for v in obj]
+    if isinstance(obj, (datetime, date)):
+        return obj.isoformat()
+    if isinstance(obj, timedelta):
+        return format_timedelta(obj)
+    return obj
+
+
+def parse_timedelta(value: timedelta | str) -> timedelta:
+    """Parsing time from str to timedelta."""
+    if isinstance(value, timedelta):
+        return value
+    if value == "instant":
+        return timedelta(0)
+    if isinstance(value, str):
+        days = hours = minutes = 0
+        day_match = re.search(r"(\d+)\s*days?", value)
+        hour_match = re.search(r"(\d+)\s*hours?", value)
+        minute_match = re.search(r"(\d+)\s*minutes?", value)
+        if day_match:
+            days = int(day_match.group(1))
+        if hour_match:
+            hours = int(hour_match.group(1))
+        if minute_match:
+            minutes = int(minute_match.group(1))
+        return timedelta(days=days, hours=hours, minutes=minutes)
+    return timedelta(0)

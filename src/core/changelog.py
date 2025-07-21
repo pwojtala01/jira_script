@@ -3,16 +3,19 @@
 from datetime import datetime, timedelta
 from typing import Any
 
-from src.core.model import StatusChange
+from src.core.models import IssueData, StatusChange
+from src.utils.time import parse_timedelta
 
 
 def parse_status_history(data: dict[str, Any]) -> list[StatusChange]:
     """Parsing status history from Jira .json to StatusChange data model."""
     status_history = []
-    for history in data["changelog"]["histories"]:
-        for item in history["items"]:
+    histories = data.get("changelog", {}).get("histories", [])
+    for history in histories:
+        items = history.get("items", [])
+        for item in items:
             if item["field"] == "status":
-                author = history.get("author", {}).get("displayName", "")
+                author = history.get("author", {}).get("displayName", "Unknown")
                 changed_at = datetime.fromisoformat(history["created"].replace("Z", "+00:00"))
                 from_status = item.get("fromString")
                 to_status = item["toString"]
@@ -37,3 +40,37 @@ def calc_status_time(status_history: list[StatusChange]) -> list[StatusChange]:
         time_spent = next_change - current_change
         status_history[i].time_spent = time_spent
     return status_history
+
+
+def calc_full_task_time(status_history: list[StatusChange]) -> timedelta:
+    """Calculating full task time."""
+    full_time = timedelta(0)
+    for s in status_history:
+        full_time += s.time_spent
+    return full_time
+
+
+def convert_to_issue_data(raw_data: list[dict[str, Any]]) -> list[IssueData]:
+    """Converting db result to IssueData model."""
+    fixed = []
+    for item in raw_data:
+        status_history = [
+            StatusChange(
+                author=s["author"],
+                from_status=s.get("from_status"),
+                to_status=s["to_status"],
+                changed_at=s["changed_at"],
+                time_spent=parse_timedelta(s["time_spent"]),
+            )
+            for s in item.get("status_history", [])
+        ]
+
+        issue = IssueData(
+            key=item["key"],
+            summary=item["summary"],
+            status_history=status_history,
+            assignee=item["assignee"],
+            full_time=parse_timedelta(item["full_time"]),
+        )
+        fixed.append(issue)
+    return fixed

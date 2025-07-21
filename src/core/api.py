@@ -6,8 +6,8 @@ import time
 import requests
 from requests.auth import HTTPBasicAuth
 
-from .changelog import calc_status_time, parse_status_history
-from .model import Config, IssueData
+from src.core.changelog import calc_full_task_time, calc_status_time, parse_status_history
+from src.core.models import Config, IssueData
 
 logger = logging.getLogger(__name__)
 
@@ -52,8 +52,15 @@ class JiraClient:
 
         status_history = parse_status_history(data)
         status_history = calc_status_time(status_history)
+        full_time = calc_full_task_time(status_history)
 
-        return IssueData(key=issue_key, summary=summary, status_history=status_history, assignee=assignee)
+        return IssueData(
+            key=issue_key,
+            summary=summary,
+            status_history=status_history,
+            assignee=assignee,
+            full_time=full_time,
+        )
 
     def get_all_data(self, jql: str, limit: int | str = "all", batch_size: int = 15) -> list[IssueData]:
         """Gets Jira data, with pagination."""
