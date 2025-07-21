@@ -13,14 +13,21 @@ from sqlalchemy.orm import Session
 
 from src.core.celery_app import celery_app
 from src.core.changelog import convert_to_issue_data
-from src.db.database import get_db
-from src.db.models import FetchJob, FetchJobResult, JobStatus
+from src.db.database import engine, get_db
+from src.db.models import Base, FetchJob, FetchJobResult, JobStatus
 from src.models.fetch import FetchJobResponse, FetchStatusResponse
 from src.render.csv import CSVRenderer
 from src.render.graph import GraphRenderer
 from src.workers.tasks import fetch_and_render
 
 app = FastAPI()
+
+
+@app.on_event("startup")
+async def startup_event() -> None:
+    """Creating db tables."""
+    Base.metadata.create_all(bind=engine)
+
 
 app.add_middleware(
     CORSMiddleware,

@@ -1,5 +1,6 @@
 """src.db.database.py."""
 
+import os
 from collections.abc import Generator
 
 from sqlalchemy import create_engine
@@ -7,7 +8,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from src.db.models import FetchJob, JobStatus  # noqa: F401
 
-DATABASE_URL = "postgresql://jira_user:jira_pass@localhost:5432/jira_analyzer"
+DATABASE_URL = os.getenv("DATABASE_URL")
+if DATABASE_URL is None:
+    r_err = "DATABASE_URL environment variable is not set"
+    raise RuntimeError(r_err)
 
 engine = create_engine(DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
