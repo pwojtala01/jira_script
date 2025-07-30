@@ -49,3 +49,16 @@ class FetchJobResult(Base):
     job_id: Mapped[str] = mapped_column(ForeignKey("fetch_jobs.id"), nullable=False, unique=True)
     data: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[datetime.datetime] = mapped_column(default=datetime.datetime.utcnow)
+
+
+class CustomFieldAnalysisResult(Base):
+    """Wynik analizy customowego pola."""
+
+    __tablename__ = "custom_field_analysis_results"
+
+    id: Mapped[str] = mapped_column(primary_key=True, default=lambda: str(uuid.uuid4()))
+    field_name: Mapped[str] = mapped_column(nullable=False)
+    field_id: Mapped[str] = mapped_column(nullable=False)
+    issue_keys: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    result: Mapped[dict[str, int]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(default=datetime.datetime.utcnow)

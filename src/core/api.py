@@ -29,13 +29,11 @@ class JiraClient:
 
     def get_data(self, issue_key: str) -> IssueData:
         """Getting single Jira issue data and parsing it into IssueData."""
-        fields = ["summary", "assignee"]
         logger.info("Pobieram szczegóły zgłoszenia: %s", issue_key)
 
         issue_url = f"{self.jira_url}/rest/api/3/issue/{issue_key}"
         issue_params = {
             "expand": "changelog",
-            "fields": ",".join(fields),
         }
 
         issue_resp = requests.get(issue_url, headers=self.headers, params=issue_params, auth=self.auth, timeout=10)
@@ -54,12 +52,15 @@ class JiraClient:
         status_history = calc_status_time(status_history)
         full_time = calc_full_task_time(status_history)
 
+        custom_fields = {key: val for key, val in data["fields"].items() if key.startswith("customfield_")}
+
         return IssueData(
             key=issue_key,
             summary=summary,
             status_history=status_history,
             assignee=assignee,
             full_time=full_time,
+            custom_fields=custom_fields,
         )
 
     def get_all_data(self, jql: str, limit: int | str = "all", batch_size: int = 15) -> list[IssueData]:
@@ -127,3 +128,23 @@ class JiraClient:
         duration = time.time() - start_time
         logger.info("Pobrano %s zgłoszeń w czasie %.2fs", len(all_issues_data), duration)
         return all_issues_data
+
+    def find_field_id(self, field_to_analyze: str) -> str | None:
+        """Find field id by field name in api."""
+        search_url = f"{self.jira_url}/rest/api/3/field"
+
+        response = requests.get(search_url, headers=self.headers, auth=self.auth, timeout=10)
+
+        if response.status_code != self.http_status_ok:
+            error_msg = f"Błąd HTTP: {response.status_code} - {response.text}"
+            logger.error(error_msg)
+            raise RuntimeError(error_msg)
+
+        fields = response.json()
+
+        for field in fields:
+            if field["name"].lower() == field_to_analyze.lower():
+                return str(field["id"])
+
+        v_err = f"Field '{field_to_analyze}' not found."
+        raise ValueError(v_err)

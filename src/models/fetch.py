@@ -40,3 +40,10 @@ class FetchJobResponse(BaseModel):
         """Config."""
 
         from_attributes = True
+
+
+class FieldAnalysisRequest(BaseModel):
+    """Request field analysis model."""
+
+    field_to_analyze: str
+    job_ids: list[str]

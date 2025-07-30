@@ -1,5 +1,8 @@
 # Jira Insights Analyzer
 
+
+> ⚠️ This project uses Python features that requires **Python 3.10+**
+
 ## API Token
 
 To generate API token follow these steps:
@@ -18,7 +21,10 @@ To add your API token to app follow these steps:
 EMAIL={jira_email}
 API_TOKEN={jira_api_token}
 JIRA_URL={jira_company_url}
+DATABASE_URL={db_type://username:password@hostname:port/database_name}
 ```
+
+#### or use .env.example file filling out missing credentials.
 
 ## Checkers
 
@@ -49,6 +55,8 @@ Install requirements:
 $ pip3 install -r requirements.txt
 ```
 
+## Run manually (Linux)
+
 Run Celery:
 ```bash
 $ celery -A src.core.celery_app.celery_app worker --loglevel=info -Q jira_queue
@@ -71,6 +79,20 @@ $ npm start
 ```
 
 #### After starting React, website will launch in your browser.
+
+## OR
+
+## Install and run with docker
+
+Build and run docker:
+```bash
+$ docker-compose up --build
+```
+or if your docker is already built, run using:
+```bash
+$ docker-compose up
+```
+#### Then go to localhost:3000.
 
 ## Testing (In PyCharm)
 

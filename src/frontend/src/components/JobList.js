@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import './JobList.css';
 
 function JobList() {
@@ -7,6 +7,7 @@ function JobList() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  // Stan do JQL fetchowania
   const [jql, setJql] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
@@ -15,6 +16,14 @@ function JobList() {
   const [polling, setPolling] = useState(false);
   const [progress, setProgress] = useState(0);
 
+  // Nowe stany do trybu analizy
+  const [analysisMode, setAnalysisMode] = useState(false);
+  const [selectedJobIds, setSelectedJobIds] = useState([]);
+  const [fieldToAnalyze, setFieldToAnalyze] = useState('');
+
+  const navigate = useNavigate();
+
+  // Pobieranie listy jobów
   useEffect(() => {
     fetch('http://127.0.0.1:8000/fetch')
       .then(res => res.json())
@@ -23,6 +32,7 @@ function JobList() {
       .finally(() => setLoading(false));
   }, []);
 
+  // Polling statusu fetchowania JQL
   useEffect(() => {
     if (!polling || !taskId) return;
 
@@ -77,6 +87,7 @@ function JobList() {
     return () => clearInterval(interval);
   }, [polling, taskId]);
 
+  // Obsługa fetchowania JQL (stary formularz)
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
@@ -103,8 +114,72 @@ function JobList() {
     }
   };
 
+  // Toggle checkboxa wyboru joba do analizy
+  const toggleJobSelection = (jobId) => {
+    setSelectedJobIds(prev =>
+      prev.includes(jobId) ? prev.filter(id => id !== jobId) : [...prev, jobId]
+    );
+  };
+
+  // Start analizy customowego pola
+  const handleStartAnalysis = async () => {
+    if (!fieldToAnalyze || selectedJobIds.length === 0) {
+      alert("Proszę wpisać pole do analizy i zaznaczyć przynajmniej jeden task.");
+      return;
+    }
+
+    try {
+      const res = await fetch("http://127.0.0.1:8000/analyze-field", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          field_to_analyze: fieldToAnalyze,
+          job_ids: selectedJobIds
+        })
+      });
+
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(`Błąd serwera: ${res.status} - ${text}`);
+      }
+
+      const { task_id } = await res.json();
+
+      // Pollowanie statusu taska
+      const pollInterval = setInterval(async () => {
+        try {
+          const pollRes = await fetch(`http://127.0.0.1:8000/analyze-field-status/${task_id}`);
+          const pollData = await pollRes.json();
+
+          if (pollData.status === "SUCCESS") {
+            clearInterval(pollInterval);
+            navigate("/custom-field-analyses");
+          } else if (pollData.status === "FAILURE") {
+            clearInterval(pollInterval);
+            alert("Analiza nie powiodła się.");
+          }
+        } catch (pollError) {
+          clearInterval(pollInterval);
+          console.error("Błąd podczas sprawdzania statusu analizy:", pollError);
+          alert("Wystąpił błąd podczas sprawdzania statusu analizy.");
+        }
+      }, 2000); // co 2 sekundy
+
+    } catch (err) {
+      alert(`Błąd uruchamiania analizy: ${err.message}`);
+    }
+  };
+
+
   return (
     <div className="joblist-container">
+      {/* 🔳 Top-left navigation button */}
+      <button
+        className="top-left-nav-button"
+        onClick={() => navigate('/custom-field-analyses')}
+      >
+        Lista analiz pól
+      </button>
       <h2>Nowe fetchowanie z JQL</h2>
       <form onSubmit={handleSubmit} className="joblist-form">
         <textarea
@@ -159,28 +234,100 @@ function JobList() {
 
       <hr />
 
-      <h1>Lista Fetch Jobs</h1>
-      {loading ? (
-        <div>Ładowanie danych...</div>
-      ) : error ? (
-        <div className="joblist-error">Błąd: {error}</div>
-      ) : (
-        <ul className="joblist-ul">
-          {jobs.map(job => (
-            <li key={job.id} className="joblist-li">
-              <strong>ID:</strong> {job.id}<br />
-              <strong>Status:</strong>{' '}
-              <span className={`status-${job.status.replace('_', '-')}`}>
-                {job.status}
-              </span>
-              <br />
-              <strong>Utworzono:</strong> {new Date(job.created_at + 'Z').toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" })}<br />
-              <Link to={`/job/${job.id}`} className="joblist-link">
-                Zobacz wynik
-              </Link>
-            </li>
-          ))}
-        </ul>
+      {/* PRZYCISK WŁĄCZAJĄCY TRYB ANALIZY */}
+      {!analysisMode && (
+        <button
+          className="joblist-button"
+          onClick={() => {
+            setAnalysisMode(true);
+            setSelectedJobIds([]);
+            setFieldToAnalyze('');
+          }}
+        >
+          Analizuj pole
+        </button>
+      )}
+
+      {/* TRYB ANALIZY */}
+      {analysisMode && (
+        <div className="analysis-panel">
+          <p><strong>Zaznacz taski do analizy:</strong></p>
+          <input
+            type="text"
+            placeholder="Nazwa pola do analizy"
+            value={fieldToAnalyze}
+            onChange={e => setFieldToAnalyze(e.target.value)}
+            className="analysis-input"
+          />
+          <button
+            disabled={!fieldToAnalyze || selectedJobIds.length === 0}
+            onClick={handleStartAnalysis}
+            className="joblist-button"
+          >
+            Uruchom analizę
+          </button>
+          <button
+            onClick={() => setAnalysisMode(false)}
+            className="joblist-button cancel"
+          >
+            Anuluj
+          </button>
+
+          <ul className="joblist-ul">
+            {jobs.map(job => (
+              <li key={job.id} className="joblist-li">
+                <input
+                  type="checkbox"
+                  checked={selectedJobIds.includes(job.id)}
+                  onChange={() => toggleJobSelection(job.id)}
+                />{' '}
+                <strong>ID:</strong> {job.id}<br />
+                <strong>Status:</strong>{' '}
+                <span className={`status-${job.status.replace('_', '-')}`}>
+                  {job.status}
+                </span>
+                <br />
+                <strong>Utworzono:</strong>{' '}
+                {new Date(job.created_at + 'Z').toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" })}
+                <br />
+                <Link to={`/job/${job.id}`} className="joblist-link">
+                  Zobacz wynik
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* NORMALNA LISTA JOBÓW */}
+      {!analysisMode && (
+        <>
+          <h1>Lista Fetch Jobs</h1>
+          {loading ? (
+            <div>Ładowanie danych...</div>
+          ) : error ? (
+            <div className="joblist-error">Błąd: {error}</div>
+          ) : (
+            <ul className="joblist-ul">
+              {jobs.map(job => (
+                <li key={job.id} className="joblist-li">
+                  <strong>ID:</strong> {job.id}<br />
+                  <strong>Status:</strong>{' '}
+                  <span className={`status-${job.status.replace('_', '-')}`}>
+                    {job.status}
+                  </span>
+                  <br />
+                  <strong>Utworzono:</strong>{' '}
+                  {new Date(job.created_at + 'Z').toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" })}
+                  <br />
+                  <Link to={`/job/${job.id}`} className="joblist-link">
+                    Zobacz wynik
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </div>
   );

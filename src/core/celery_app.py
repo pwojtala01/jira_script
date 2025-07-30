@@ -14,6 +14,7 @@ celery_app = Celery(
 
 celery_app.conf.task_routes = {
     "src.workers.tasks.fetch_and_render": {"queue": "jira_queue"},
+    "src.workers.tasks.analyze_custom_field": {"queue": "jira_queue"},
 }
 
 celery_app.conf.update(

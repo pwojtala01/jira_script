@@ -2,6 +2,8 @@
 
 import io
 import json
+import uuid
+from datetime import datetime, timezone
 from json import loads
 from typing import Annotated, Any
 
@@ -13,12 +15,12 @@ from sqlalchemy.orm import Session
 
 from src.core.celery_app import celery_app
 from src.core.changelog import convert_to_issue_data
-from src.db.database import engine, get_db
-from src.db.models import Base, FetchJob, FetchJobResult, JobStatus
-from src.models.fetch import FetchJobResponse, FetchStatusResponse
+from src.db.database import SessionLocal, engine, get_db
+from src.db.models import Base, CustomFieldAnalysisResult, FetchJob, FetchJobResult, JobStatus
+from src.models.fetch import FetchJobResponse, FetchStatusResponse, FieldAnalysisRequest
 from src.render.csv import CSVRenderer
 from src.render.graph import GraphRenderer
-from src.workers.tasks import fetch_and_render
+from src.workers.tasks import analyze_custom_field, fetch_and_render
 
 app = FastAPI()
 
@@ -36,6 +38,98 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.post("/test-load")
+def load_test_fetch_data(db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
+    """Insert test data."""
+    test_issues = [
+        {
+            "key": "TEST-100",
+            "summary": "Przykładowe zgłoszenie A",
+            "assignee": "Jan Kowalski",
+            "full_time": "3d 2h",
+            "custom_fields": {"customfield_10000": None},
+            "status_history": [
+                {
+                    "from_status": "To Do",
+                    "to_status": "In Progress",
+                    "author": "Jan Kowalski",
+                    "changed_at": "2025-07-01T08:00:00",
+                    "time_spent": "1d",
+                },
+                {
+                    "from_status": "In Progress",
+                    "to_status": "Code Review",
+                    "author": "Jan Kowalski",
+                    "changed_at": "2025-07-02T10:00:00",
+                    "time_spent": "2d",
+                },
+                {
+                    "from_status": "Code Review",
+                    "to_status": "In Progress",
+                    "author": "Jan Kowalski",
+                    "changed_at": "2025-07-02T10:00:00",
+                    "time_spent": "2d",
+                },
+                {
+                    "from_status": "In Progress",
+                    "to_status": "Code Review",
+                    "author": "Jan Kowalski",
+                    "changed_at": "2025-07-02T10:00:00",
+                    "time_spent": "2d",
+                },
+                {
+                    "from_status": "Code Review",
+                    "to_status": "To Do",
+                    "author": "Jan Kowalski",
+                    "changed_at": "2025-07-02T10:00:00",
+                    "time_spent": "2d",
+                },
+                {
+                    "from_status": "To do",
+                    "to_status": "Code Review",
+                    "author": "Jan Kowalski",
+                    "changed_at": "2025-07-02T10:00:00",
+                    "time_spent": "2d",
+                },
+            ],
+        },
+        {
+            "key": "TEST-101",
+            "summary": "Przykładowe zgłoszenie B",
+            "assignee": "Anna Nowak",
+            "full_time": "2d",
+            "custom_fields": {"customfield_10000": None},
+            "status_history": [
+                {
+                    "from_status": "To Do",
+                    "to_status": "Done",
+                    "author": "Anna Nowak",
+                    "changed_at": "2025-07-03T09:00:00",
+                    "time_spent": "2d",
+                },
+            ],
+        },
+    ]
+
+    job = FetchJob(
+        id=str(uuid.uuid4()),
+        jql="project = TEST",
+        status=JobStatus.done,
+        result_summary="Test job",
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc),
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    job_result = FetchJobResult(job_id=job.id, data=test_issues, created_at=datetime.now(timezone.utc))
+    db.add(job_result)
+    db.commit()
+
+    return {"message": "Testowy fetch job utworzony", "job_id": job.id}
 
 
 @app.post("/fetch")
@@ -102,7 +196,7 @@ def get_result(job_id: str, db: Annotated[Session, Depends(get_db)]) -> list[dic
 
 
 @app.get("/fetch/{job_id}/export/csv")
-def export_csv(job_id: str, db: Annotated[Session, Depends(get_db)]) -> StreamingResponse:
+def export_csv(job_id: str, db: Annotated[Session, Depends(get_db)]) -> StreamingResponse:  # type: ignore[no-any-unimported]
     """Exporting .csv."""
     result = db.query(FetchJobResult).filter(FetchJobResult.job_id == job_id).first()
     if not result:
@@ -124,7 +218,7 @@ def export_csv(job_id: str, db: Annotated[Session, Depends(get_db)]) -> Streamin
 
 
 @app.get("/fetch/{job_id}/export/graph")
-def export_graph(job_id: str, db: Annotated[Session, Depends(get_db)]) -> Response:
+def export_graph(job_id: str, db: Annotated[Session, Depends(get_db)]) -> Response:  # type: ignore[no-any-unimported]
     """Exporting graphs .png inside .zip."""
     result = db.query(FetchJobResult).filter(FetchJobResult.job_id == job_id).first()
     if not result:
@@ -142,3 +236,71 @@ def export_graph(job_id: str, db: Annotated[Session, Depends(get_db)]) -> Respon
         media_type="application/zip",
         headers={"Content-Disposition": f"attachment; filename=job{job_id}_graphs.zip"},
     )
+
+
+@app.post("/analyze-field")
+def analyze_field(request: FieldAnalysisRequest) -> dict[str, Any]:
+    """Analyze field task endpoint."""
+    task = analyze_custom_field.delay(request.field_to_analyze, request.job_ids)
+    return {"task_id": task.id, "field_name": request.field_to_analyze}
+
+
+@app.get("/analysis-result/{field_name}")
+def get_analysis_result(field_name: str) -> dict[str, Any]:
+    """Get analysis result from db."""
+    with SessionLocal() as db:
+        result = (
+            db.query(CustomFieldAnalysisResult)
+            .filter(CustomFieldAnalysisResult.field_name == field_name)
+            .order_by(CustomFieldAnalysisResult.created_at.desc())
+            .first()
+        )
+        if not result:
+            raise HTTPException(status_code=404, detail="Wynik analizy nie znaleziony")
+
+        return {
+            "field_name": result.field_name,
+            "field_id": result.field_id,
+            "issue_keys": result.issue_keys,
+            "result": result.result,
+            "created_at": result.created_at.isoformat(),
+        }
+
+
+@app.get("/custom-field-analyses")
+def get_all_custom_field_analyses() -> list[dict[str, Any]]:
+    """Get all custom field analyses from db."""
+    with SessionLocal() as db:
+        results = db.query(CustomFieldAnalysisResult).order_by(CustomFieldAnalysisResult.created_at.desc()).all()
+        return [
+            {
+                "id": r.id,
+                "field_name": r.field_name,
+                "field_id": r.field_id,
+                "issue_keys": r.issue_keys,
+                "result": r.result,
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in results
+        ]
+
+
+@app.get("/analyze-field-status/{task_id}")
+def get_analysis_status(task_id: str) -> dict[str, Any]:
+    """Getting analysis status for pooling."""
+    result = AsyncResult(task_id, app=celery_app)
+    state = result.state
+
+    response = {
+        "task_id": task_id,
+        "status": state,
+    }
+
+    if result.status == "PROGRESS":
+        response["result"] = result.info or {}
+    elif result.failed():
+        response["error"] = str(result.result)
+    elif result.successful():
+        response["result"] = result.result
+
+    return response

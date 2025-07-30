@@ -1,6 +1,7 @@
 """src.core.models.py."""
 
 from datetime import datetime, timedelta
+from typing import Any
 
 from pydantic import BaseModel, EmailStr, HttpUrl
 
@@ -23,6 +24,7 @@ class IssueData(BaseModel):
     status_history: list[StatusChange]
     assignee: str
     full_time: timedelta = timedelta(0)
+    custom_fields: dict[str, Any]
 
 
 class Config(BaseModel):

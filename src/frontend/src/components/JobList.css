@@ -110,3 +110,64 @@
 .joblist-link:hover {
   text-decoration: underline;
 }
+
+/* Stylowanie panelu analizy */
+.analysis-panel {
+  margin-top: 20px;
+  padding: 15px;
+  background-color: #f5f5f5;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+}
+
+/* Styl dla pola tekstowego do analizy */
+.analysis-input {
+  width: 100%;
+  padding: 10px;
+  font-size: 16px;
+  border-radius: 6px;
+  border: 1px solid #ccc;
+  margin-bottom: 15px;
+  box-sizing: border-box;
+}
+
+/* Przycisk akcji analizy + odstęp między nimi */
+.analysis-panel .joblist-button {
+  margin-right: 10px;
+  margin-bottom: 10px;
+}
+
+/* Checkbox w analizie */
+.joblist-li input[type="checkbox"] {
+  margin-right: 8px;
+  transform: scale(1.2);
+  vertical-align: middle;
+}
+
+/* Top-left navigation button with same style as others */
+.top-left-nav-button {
+  position: absolute; /* or fixed, depending on desired scroll behavior */
+  top: 20px;
+  left: 20px;
+  z-index: 1000;
+
+  /* Inherit the joblist-button look */
+  composes: joblist-button; /* ⛔️ Only works with CSS Modules – see below */
+}
+
+/* If you're not using CSS Modules, copy shared styles manually */
+.top-left-nav-button {
+  padding: 10px 20px;
+  font-size: 16px;
+  cursor: pointer;
+  background-color: #007bff;
+  color: white;
+  border: none;
+  border-radius: 5px;
+  transition: background-color 0.3s ease;
+}
+
+.top-left-nav-button:hover {
+  background-color: #0056b3;
+}
+

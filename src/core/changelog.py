@@ -71,6 +71,7 @@ def convert_to_issue_data(raw_data: list[dict[str, Any]]) -> list[IssueData]:
             status_history=status_history,
             assignee=item["assignee"],
             full_time=parse_timedelta(item["full_time"]),
+            custom_fields=item["custom_fields"],
         )
         fixed.append(issue)
     return fixed

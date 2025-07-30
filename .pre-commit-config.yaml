@@ -10,3 +10,19 @@ repos:
     hooks:
       - id: ruff
         language_version: python3
+
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.16.1
+    hooks:
+      - id: mypy
+        language_version: python3
+        additional_dependencies:
+          - sqlalchemy>=2.0
+          - requests
+          - types-requests
+          - pydantic
+        exclude: '^(tests/|alembic/)'
+        pass_filenames: false
+        args:
+          - --config-file=pyproject.toml
+
