@@ -2,6 +2,7 @@
 
 import logging
 import time
+from datetime import datetime
 
 import requests
 from requests.auth import HTTPBasicAuth
@@ -45,11 +46,14 @@ class JiraClient:
         data = issue_resp.json()
 
         summary = data["fields"].get("summary", "[brak]")
+        created = datetime.fromisoformat(
+            data["fields"].get("created", "[blad_pobrania_daty_utworzenia").replace("Z", "+00:00"),
+        )
         assignee_field = data["fields"].get("assignee", "[brak]")
         assignee = "[nieprzypisany]" if assignee_field is None else assignee_field.get("displayName", "[nieprzypisany]")
 
         status_history = parse_status_history(data)
-        status_history = calc_status_time(status_history)
+        status_history = calc_status_time(status_history, created)
         full_time = calc_full_task_time(status_history)
 
         custom_fields = {key: val for key, val in data["fields"].items() if key.startswith("customfield_")}
@@ -61,6 +65,7 @@ class JiraClient:
             assignee=assignee,
             full_time=full_time,
             custom_fields=custom_fields,
+            created=created,
         )
 
     def get_all_data(self, jql: str, limit: int | str = "all", batch_size: int = 15) -> list[IssueData]:

@@ -94,7 +94,7 @@ function JobDetails() {
                   <li key={i} className="jobdetails-status-item">
                     {entry.from_status} → {entry.to_status} <br />
                     <em>Data zmiany:</em> {new Date(entry.changed_at).toLocaleString()}<br />
-                    <em>Czas spędzony na statusie (tym po prawej):</em> {entry.time_spent}
+                    <em>Czas spędzony na statusie:</em> {entry.time_spent}
                   </li>
                 ))}
               </ul>

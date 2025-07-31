@@ -25,6 +25,7 @@ class IssueData(BaseModel):
     assignee: str
     full_time: timedelta = timedelta(0)
     custom_fields: dict[str, Any]
+    created: datetime
 
 
 class Config(BaseModel):

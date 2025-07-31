@@ -104,7 +104,7 @@ $ pip3 install -r requirements-test.txt
 2. Click "**Current File**" (next to the run button).
 3. Click "**Edit Configurations...**".
 4. Click "**+**" (Add New Configuration).
-5. From "**Python tests**" list choose "**pytest**".
+5. From "**Python tests**" list, choose "**pytest**".
 6. Set "**Working directory**" to the root project directory.
 7. Click "**OK**".
 8. Run tests by clicking the run button.

@@ -32,11 +32,15 @@ def parse_status_history(data: dict[str, Any]) -> list[StatusChange]:
     return status_history
 
 
-def calc_status_time(status_history: list[StatusChange]) -> list[StatusChange]:
+def calc_status_time(status_history: list[StatusChange], created: datetime) -> list[StatusChange]:
     """Calculating status time."""
     for i in range(len(status_history) - 1):
-        current_change = status_history[i].changed_at
-        next_change = status_history[i + 1].changed_at
+        if i == 0:
+            current_change = created
+            next_change = status_history[i].changed_at
+        else:
+            current_change = status_history[i - 1].changed_at
+            next_change = status_history[i].changed_at
         time_spent = next_change - current_change
         status_history[i].time_spent = time_spent
     return status_history
@@ -72,6 +76,7 @@ def convert_to_issue_data(raw_data: list[dict[str, Any]]) -> list[IssueData]:
             assignee=item["assignee"],
             full_time=parse_timedelta(item["full_time"]),
             custom_fields=item["custom_fields"],
+            created=item["created"],
         )
         fixed.append(issue)
     return fixed
