@@ -67,7 +67,7 @@ Start Redis:
 $ sudo systemctl start redis-server
 ```
 
-Enable and start Redis:
+Enable Redis and start uvicorn:
 ```bash
 $ sudo systemctl enable redis-server
 $ uvicorn src.main:app --reload

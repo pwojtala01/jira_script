@@ -70,7 +70,7 @@ function JobDetails() {
   return (
     <div className="jobdetails-container">
       <h2 className="jobdetails-title">Wynik joba: {jobId}</h2>
-      <Link to="/" className="jobdetails-back-link">← Powrót</Link>
+      <Link to="/status-analyses" className="jobdetails-back-link">← Powrót</Link>
 
       <div className="jobdetails-controls">
         <button onClick={handleExportCSV} className="jobdetails-export-button">

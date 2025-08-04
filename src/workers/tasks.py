@@ -9,6 +9,7 @@ from src.core.custom_field import custom_field_analyzer
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
+
 from src.core.api import JiraClient
 from src.core.celery_app import celery_app
 from src.db.database import SessionLocal
@@ -56,7 +57,7 @@ def fetch_and_render(  # type: ignore[no-any-unimported]
 
             if i % max(1, total // 10) == 0 or i == total - 1:
                 progress = int((i + 1) / total * 100)
-                self.update_state(state="PROGRESS", store_result={"progress": progress})
+                self.update_state(state="PROGRESS", meta={"status": "progress", "progress": progress})
 
         renderer = get_renderer(output_type)
         renderer.render(data)

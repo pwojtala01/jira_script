@@ -9,7 +9,12 @@ redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 celery_app = Celery(
     "jira_analyzer",
     broker=redis_url,
-    backend=redis_url,
+)
+
+celery_app.conf.update(
+    result_backend=redis_url,
+    result_expires=3600,
+    task_track_started=True,
 )
 
 celery_app.conf.task_routes = {

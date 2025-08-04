@@ -159,6 +159,7 @@ def list_fetch_jobs(db: Annotated[Session, Depends(get_db)]) -> list[FetchJobRes
 def get_status(task_id: str) -> FetchStatusResponse:
     """Getting task status."""
     result = AsyncResult(task_id, app=celery_app)
+
     state = result.state
 
     response = FetchStatusResponse(
@@ -166,9 +167,8 @@ def get_status(task_id: str) -> FetchStatusResponse:
         status=state,
     )
 
-    if result.status == "PROGRESS":
-        meta = result.info or {}
-        response.result = {"progress": meta.get("progress", 0)}
+    if isinstance(result.info, dict) and isinstance(result.info.get("progress"), int):
+        response.result = {"progress": result.info["progress"]}
     elif result.failed():
         raw_result = result.result
         try:
