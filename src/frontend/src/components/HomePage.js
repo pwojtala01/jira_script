@@ -9,21 +9,28 @@ function HomePage() {
     <div className="homepage-container">
       <h1>Panel</h1>
 
-      <div className="homepage-buttons">
-        <button
-          className="homepage-button"
-          onClick={() => navigate('/status-analyses')}
-        >
-          Analiza statusów
-        </button>
+        <div className="homepage-buttons">
+            <button
+                className="homepage-button"
+                onClick={() => navigate('/status-analyses')}
+            >
+                Analiza statusów
+            </button>
 
-        <button
-          className="homepage-button"
-          onClick={() => navigate('/custom-field-analyses')}
-        >
-          Analiza pola
-        </button>
-      </div>
+            <button
+                className="homepage-button"
+                onClick={() => navigate('/custom-field-analyses')}
+            >
+                Analiza pola
+            </button>
+
+            <button
+                className="homepage-button"
+                onClick={() => navigate('/dashboard')}
+            >
+                Dashboard
+            </button>
+        </div>
     </div>
   );
 }

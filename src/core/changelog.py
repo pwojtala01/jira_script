@@ -34,7 +34,7 @@ def parse_status_history(data: dict[str, Any]) -> list[StatusChange]:
 
 def calc_status_time(status_history: list[StatusChange], created: datetime) -> list[StatusChange]:
     """Calculating status time."""
-    for i in range(len(status_history) - 1):
+    for i in range(len(status_history)):
         if i == 0:
             current_change = created
             next_change = status_history[i].changed_at
@@ -54,29 +54,25 @@ def calc_full_task_time(status_history: list[StatusChange]) -> timedelta:
     return full_time
 
 
-def convert_to_issue_data(raw_data: list[dict[str, Any]]) -> list[IssueData]:
+def convert_to_issue_data(raw_data: dict[str, Any]) -> IssueData:
     """Converting db result to IssueData model."""
-    fixed = []
-    for item in raw_data:
-        status_history = [
-            StatusChange(
-                author=s["author"],
-                from_status=s.get("from_status"),
-                to_status=s["to_status"],
-                changed_at=s["changed_at"],
-                time_spent=parse_timedelta(s["time_spent"]),
-            )
-            for s in item.get("status_history", [])
-        ]
-
-        issue = IssueData(
-            key=item["key"],
-            summary=item["summary"],
-            status_history=status_history,
-            assignee=item["assignee"],
-            full_time=parse_timedelta(item["full_time"]),
-            custom_fields=item["custom_fields"],
-            created=item["created"],
+    status_history = [
+        StatusChange(
+            author=s["author"],
+            from_status=s.get("from_status"),
+            to_status=s["to_status"],
+            changed_at=s["changed_at"],
+            time_spent=parse_timedelta(s["time_spent"]),
         )
-        fixed.append(issue)
-    return fixed
+        for s in raw_data.get("status_history", [])
+    ]
+
+    return IssueData(
+        key=raw_data["key"],
+        summary=raw_data["summary"],
+        status_history=status_history,
+        assignee=raw_data["assignee"],
+        full_time=parse_timedelta(raw_data["full_time"]),
+        custom_fields=raw_data["custom_fields"],
+        created=raw_data["created"],
+    )

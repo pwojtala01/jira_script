@@ -1,8 +1,11 @@
 """src.workers.tasks.py."""
 
+import os
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, NoReturn, cast
 
 from celery import Task
+from sqlalchemy.orm.attributes import flag_modified
 
 from src.core.custom_field import custom_field_analyzer
 
@@ -26,16 +29,17 @@ def _job_not_found_error(job_id: str) -> NoReturn:
 
 
 @celery_app.task(bind=True, name="src.workers.tasks.fetch_and_render")
-def fetch_and_render(  # type: ignore[no-any-unimported]
+def fetch_and_render(  # type: ignore[no-any-unimported]  # noqa: PLR0915
     self: Task,
     job_id: str,
     jql: str,
     limit: int,
     output_type: str,
-) -> dict[str, Any]:
+) -> None:
     """Main task."""
     setup_logging()
     db: Session = SessionLocal()
+    hour_in_sec = 3600
 
     try:
         job = db.query(FetchJob).filter(FetchJob.id == job_id).first()
@@ -57,23 +61,40 @@ def fetch_and_render(  # type: ignore[no-any-unimported]
 
             if i % max(1, total // 10) == 0 or i == total - 1:
                 progress = int((i + 1) / total * 100)
-                self.update_state(state="PROGRESS", meta={"status": "progress", "progress": progress})
+                self.update_state(
+                    state="PROGRESS",
+                    meta={"status": "progress", "progress": progress, "pid": os.getpid()},
+                )
 
         renderer = get_renderer(output_type)
         renderer.render(data)
 
-        existing = db.query(FetchJobResult).filter(FetchJobResult.job_id == job_id).first()
-        if existing:
-            existing.data = processed_data
-        else:
-            result_entry = FetchJobResult(job_id=job_id, data=processed_data)
-            db.add(result_entry)
+        for d in processed_data:
+            issue_key = d.get("key")
+            if not issue_key:
+                continue
+
+            existing = db.query(FetchJobResult).filter(FetchJobResult.issue_key == issue_key).first()
+
+            if existing:
+                age = datetime.now(timezone.utc) - existing.updated_at
+                if age.total_seconds() > hour_in_sec:
+                    existing.data = d
+                    existing.job_id = job_id
+                    flag_modified(existing, "data")
+                    db.add(existing)
+                else:
+                    existing.job_id = job_id
+                    db.add(existing)
+            else:
+                result_entry = FetchJobResult(job_id=job_id, issue_key=issue_key, data=d)
+                db.add(result_entry)
 
         job.status = JobStatus.done
         job.result_summary = f"Fetched {len(data)} items"
         db.commit()
 
-        return {"status": "success", "items": len(data)}
+        self.update_state(state="SUCCESS", meta={"status": "success", "items": len(data)})
     except Exception as e:
         db.rollback()
 
@@ -83,13 +104,15 @@ def fetch_and_render(  # type: ignore[no-any-unimported]
             job.result_summary = f"Error: {e!s}"
             db.commit()
 
+        self.update_state(state="FAILURE", meta={"status": "failed", "error": str(e)})
+
         raise self.retry(exc=e, countdown=10, max_retries=3) from e
     finally:
         db.close()
 
 
 @celery_app.task(bind=True, name="src.workers.tasks.analyze_custom_field")
-def analyze_custom_field(_: Task, field_to_analyze: str, job_ids: list[str]) -> dict[str, Any]:  # type: ignore[no-any-unimported]
+def analyze_custom_field(_: Task, field_to_analyze: str, issue_keys: list[str]) -> dict[str, Any]:  # type: ignore[no-any-unimported]
     """Analyze custom field task."""
     config = get_config()
     jira = JiraClient(config)
@@ -101,26 +124,33 @@ def analyze_custom_field(_: Task, field_to_analyze: str, job_ids: list[str]) -> 
 
     with SessionLocal() as db:
         result = {"null": 0, "fake": 0, "real": 0}
-        issue_keys = []
+        processed_issue_keys = []
 
-        for job_id in job_ids:
-            task = db.query(FetchJobResult).filter(FetchJobResult.job_id == job_id).first()
+        for issue_key in issue_keys:
+            task = db.query(FetchJobResult).filter(FetchJobResult.issue_key == issue_key).first()
             if not task:
                 continue
 
-            for issue in task.data:
-                issue_key = issue.get("key", "unknown")
-                issue_keys.append(issue_key)
+            issue = task.data
+            try:
+                processed_issue_keys.append(issue_key)
                 category = custom_field_analyzer(field_to_analyze_id, issue)
-                result[category] += 1
+                if category in result:
+                    result[category] += 1
+                else:
+                    result.setdefault(category, 0)
+                    result[category] += 1
+            except Exception as e:
+                r_err = f"Błąd analizowania issue {issue_key}: {e!s}"
+                raise RuntimeError(r_err) from e
 
         db_result = CustomFieldAnalysisResult(
             field_name=field_to_analyze,
             field_id=field_to_analyze_id,
-            issue_keys=issue_keys,
+            issue_keys=processed_issue_keys,
             result=result,
         )
         db.add(db_result)
         db.commit()
 
-    return {"field_name": field_to_analyze, "job_ids": job_ids}
+    return {"field_name": field_to_analyze, "issue_keys": processed_issue_keys}

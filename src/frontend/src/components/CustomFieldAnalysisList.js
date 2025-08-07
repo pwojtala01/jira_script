@@ -8,7 +8,6 @@ import {
   ResponsiveContainer
 } from "recharts";
 import "./CustomFieldAnalysisList.css";
-import {Link} from "react-router-dom";
 
 function CustomFieldAnalysisList() {
   const [analyses, setAnalyses] = useState([]);
@@ -54,7 +53,6 @@ function CustomFieldAnalysisList() {
   return (
     <div className="analysislist-container">
       <h2>Lista analiz customowych pól</h2>
-      <Link to="/" className="fieldanalysis-back-link">← Powrót</Link>
       <ul className="analysislist-ul">
         {analyses.map(({ id, field_name, created_at, result, issue_keys }) => {
           const chartData = Object.entries(result).map(([key, value]) => ({

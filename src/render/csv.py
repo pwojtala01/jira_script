@@ -15,7 +15,7 @@ class CSVRenderer(Renderer):
         """Abstract method."""
 
     @staticmethod
-    def render_to_string(data: list[IssueData]) -> str:
+    def render_to_string(data: IssueData) -> str:
         """Default render function."""
         output = io.StringIO()
 
@@ -23,26 +23,25 @@ class CSVRenderer(Renderer):
 
         writer.writerow(["Issue Key", "Summary", "Assignee", "Status transitions and times", "Full time spent"])
 
-        for task in data:
-            full_status_time = timedelta(0)
-            key = task.key
-            summary = task.summary
-            assignee = task.assignee
+        full_status_time = timedelta(0)
+        key = data.key
+        summary = data.summary
+        assignee = data.assignee
 
-            status_transitions = []
+        status_transitions = []
 
-            for status in task.status_history:
-                transition = f"{status.from_status} -> {status.to_status}"
-                time = status.time_spent
-                full_status_time += time
-                status_transitions.append(f"{transition} : {time}")
+        for status in data.status_history:
+            transition = f"{status.from_status} -> {status.to_status}"
+            time = status.time_spent
+            full_status_time += time
+            status_transitions.append(f"{transition} : {time}")
 
-            total_seconds = int(full_status_time.total_seconds())
-            days = total_seconds // 86400
-            hours = (total_seconds % 86400) // 3600
-            minutes = (total_seconds % 3600) // 60
-            full_time_str = f"{days} days {hours} hours {minutes} minutes"
+        total_seconds = int(full_status_time.total_seconds())
+        days = total_seconds // 86400
+        hours = (total_seconds % 86400) // 3600
+        minutes = (total_seconds % 3600) // 60
+        full_time_str = f"{days} days {hours} hours {minutes} minutes"
 
-            writer.writerow([key, summary, assignee, " | ".join(status_transitions), full_time_str])
+        writer.writerow([key, summary, assignee, " | ".join(status_transitions), full_time_str])
 
         return output.getvalue()

@@ -6,28 +6,28 @@ function CustomFieldAnalyzer() {
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [selectedJobIds, setSelectedJobIds] = useState([]);
+  const [selectedIssueKeys, setSelectedIssueKeys] = useState([]);
   const [fieldName, setFieldName] = useState("");
   const navigate = useNavigate();
 
   useEffect(() => {
-    fetch("http://127.0.0.1:8000/fetch")
+    fetch("http://127.0.0.1:8000/fetch/results")
       .then((res) => res.json())
       .then(setJobs)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
 
-  const toggleJobSelection = (jobId) => {
-    setSelectedJobIds((prev) =>
-      prev.includes(jobId)
-        ? prev.filter((id) => id !== jobId)
-        : [...prev, jobId]
+  const toggleJobSelection = (issueKey) => {
+    setSelectedIssueKeys((prev) =>
+      prev.includes(issueKey)
+        ? prev.filter((id) => id !== issueKey)
+        : [...prev, issueKey]
     );
   };
 
   const handleStartAnalysis = async () => {
-    if (!fieldName || selectedJobIds.length === 0) {
+    if (!fieldName || selectedIssueKeys.length === 0) {
       alert("Wpisz nazwę pola i wybierz przynajmniej jedno zgłoszenie.");
       return;
     }
@@ -38,7 +38,7 @@ function CustomFieldAnalyzer() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           field_to_analyze: fieldName,
-          job_ids: selectedJobIds,
+          issue_keys: selectedIssueKeys,
         }),
       });
 
@@ -76,7 +76,7 @@ function CustomFieldAnalyzer() {
       <button
         className="joblist-button"
         onClick={handleStartAnalysis}
-        disabled={!fieldName || selectedJobIds.length === 0}
+        disabled={!fieldName || setSelectedIssueKeys.length === 0}
       >
         Uruchom analizę
       </button>
@@ -92,21 +92,21 @@ function CustomFieldAnalyzer() {
       ) : (
         <ul className="joblist-ul">
           {jobs.map((job) => (
-            <li key={job.id} className="joblist-li">
+            <li key={job.issue_key} className="joblist-li">
               <input
                 type="checkbox"
-                checked={selectedJobIds.includes(job.id)}
-                onChange={() => toggleJobSelection(job.id)}
+                checked={selectedIssueKeys.includes(job.issue_key)}
+                onChange={() => toggleJobSelection(job.issue_key)}
               />
-              <strong>ID:</strong> {job.id}
+              <strong>Issue key:</strong> {job.issue_key}
               <br />
               <strong>Status:</strong>{" "}
               <span className={`status-${job.status.replace("_", "-")}`}>
                 {job.status}
               </span>
               <br />
-              <strong>Utworzono:</strong>{" "}
-              {new Date(job.created_at + "Z").toLocaleString("pl-PL", {
+              <strong>Aktualizacja:</strong>{" "}
+              {new Date(job.updated_at + "Z").toLocaleString("pl-PL", {
                 timeZone: "Europe/Warsaw",
               })}
             </li>

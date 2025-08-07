@@ -138,18 +138,27 @@ class JiraClient:
         """Find field id by field name in api."""
         search_url = f"{self.jira_url}/rest/api/3/field"
 
-        response = requests.get(search_url, headers=self.headers, auth=self.auth, timeout=10)
+        try:
+            response = requests.get(search_url, headers=self.headers, auth=self.auth, timeout=10)
 
-        if response.status_code != self.http_status_ok:
-            error_msg = f"Błąd HTTP: {response.status_code} - {response.text}"
-            logger.error(error_msg)
-            raise RuntimeError(error_msg)
+            if response.status_code != self.http_status_ok:
+                error_msg = f"Błąd HTTP: {response.status_code} - {response.text}"
+                logger.error(error_msg)
+                raise RuntimeError(error_msg)
 
-        fields = response.json()
+            fields = response.json()
 
-        for field in fields:
-            if field["name"].lower() == field_to_analyze.lower():
-                return str(field["id"])
+            for field in fields:
+                if field["name"].lower() == field_to_analyze.lower():
+                    return str(field["id"])
 
-        v_err = f"Field '{field_to_analyze}' not found."
-        raise ValueError(v_err)
+            log_war = f"Field '{field_to_analyze}' not found in the API. Defaulting to None."
+            logger.warning(log_war)
+
+        except requests.RequestException as e:
+            log_err = f"Failed to fetch fields from API due to network error: {e}"
+            logger.exception(log_err)
+            v_err = "Failed to connect to JIRA API."
+            raise ValueError(v_err) from e
+        else:
+            return None

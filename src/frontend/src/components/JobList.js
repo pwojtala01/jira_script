@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import './JobList.css';
 
 function JobList() {
-  const [jobs, setJobs] = useState([]);
+  const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -17,13 +17,18 @@ function JobList() {
 
   const navigate = useNavigate();
 
-  useEffect(() => {
-    fetch('http://127.0.0.1:8000/fetch')
+    const loadResults = () => {
+    setLoading(true);
+    fetch('http://127.0.0.1:8000/fetch/results')
       .then(res => res.json())
-      .then(setJobs)
+      .then(setResults)
       .catch(err => setError(err.message))
       .finally(() => setLoading(false));
-  }, []);
+    };
+
+    useEffect(() => {
+      loadResults();
+    }, []);
 
   useEffect(() => {
     if (!polling || !taskId) return;
@@ -43,8 +48,7 @@ function JobList() {
           setPolling(false);
 
           if (json.status === "SUCCESS") {
-            const listRes = await fetch('http://127.0.0.1:8000/fetch');
-            setJobs(await listRes.json());
+            loadResults();
           } else {
             let msg = 'Wystąpił nieznany błąd.';
             const raw = Array.isArray(json.result) ? json.result[0] : json.result;
@@ -168,26 +172,21 @@ function JobList() {
 
       <hr />
 
-      <h1>Lista Fetch Jobs</h1>
+      <h1>Lista zgłoszeń</h1>
       {loading ? (
         <div>Ładowanie danych...</div>
       ) : error ? (
         <div className="joblist-error">Błąd: {error}</div>
       ) : (
         <ul className="joblist-ul">
-          {jobs.map(job => (
-            <li key={job.id} className="joblist-li">
-              <strong>ID:</strong> {job.id}<br />
-              <strong>Status:</strong>{' '}
-              <span className={`status-${job.status.replace('_', '-')}`}>
-                {job.status}
-              </span>
-              <br />
-              <strong>Utworzono:</strong>{' '}
-              {new Date(job.created_at + 'Z').toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" })}
-              <br />
-              <Link to={`/job/${job.id}`} className="joblist-link">
-                Zobacz wynik
+          {results.map(result => (
+            <li key={result.issue_key} className="joblist-li">
+              <strong>Issue Key:</strong> {result.issue_key}<br />
+              <strong>Status:</strong> {result.status}<br />
+              <strong>Aktualizacja:</strong>{' '}
+              {new Date(result.updated_at + "Z").toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" })}<br />
+              <Link to={`/issue/${result.issue_key}`} className="joblist-link">
+                Zobacz dane
               </Link>
             </li>
           ))}

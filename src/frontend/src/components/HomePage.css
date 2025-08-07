@@ -36,3 +36,41 @@
   outline: 2px solid #0056b3;
   outline-offset: 2px;
 }
+
+.filters-container {
+  margin: 20px 0;
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.filter-group label {
+  font-size: 14px;
+  color: #343a40;
+  font-weight: bold;
+  margin-bottom: 5px;
+}
+
+.filter-select,
+.filter-date {
+  padding: 8px 12px;
+  font-size: 14px;
+  border: 1px solid #ddd;
+  background: #fff;
+  border-radius: 4px;
+  transition: border 0.3s ease;
+}
+
+.filter-select:hover,
+.filter-date:hover,
+.filter-select:focus,
+.filter-date:focus {
+  border: 1px solid #007bff;
+  outline: none;
+}

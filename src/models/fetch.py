@@ -46,4 +46,4 @@ class FieldAnalysisRequest(BaseModel):
     """Request field analysis model."""
 
     field_to_analyze: str
-    job_ids: list[str]
+    issue_keys: list[str]

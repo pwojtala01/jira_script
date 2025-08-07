@@ -5,14 +5,16 @@ import HomePage from './components/HomePage';
 import JobList from './components/JobList';
 import JobDetails from './components/JobDetails';
 import CustomFieldAnalysisPage from "./components/CustomFieldAnalysisPage";
+import Dashboard from "./components/Dashboard";
 
 function App() {
   return (
     <Router>
       <Routes>
           <Route path="/" element={<HomePage />} />
-        <Route path="/status-analyses" element={<JobList />} />
-        <Route path="/job/:jobId" element={<JobDetails />} />
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/status-analyses" element={<JobList />} />
+          <Route path="/issue/:issueKey" element={<JobDetails />} />
           <Route path="/custom-field-analyses" element={<CustomFieldAnalysisPage />} />
       </Routes>
     </Router>

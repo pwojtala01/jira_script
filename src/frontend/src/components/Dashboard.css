@@ -1,0 +1,131 @@
+.dashboard-container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px;
+  background-color: #f8f9fa;
+  box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.1);
+  border-radius: 8px;
+}
+
+.dashboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 20px;
+  background: #fff;
+}
+
+.dashboard-table th,
+.dashboard-table td {
+  border: 1px solid #ddd;
+  padding: 12px;
+  text-align: left;
+}
+
+.dashboard-table th {
+  background-color: #f2f2f2;
+  font-weight: bold;
+  color: #4a4a4a;
+}
+
+.dashboard-table tr:nth-child(even) {
+  background-color: #f9f9f9;
+}
+
+.dashboard-table tr:hover {
+  background-color: #e9ecef;
+  cursor: default;
+}
+
+.dashboard-error {
+  color: red;
+  font-weight: bold;
+  margin: 20px 0;
+}
+
+.top-left-nav-button {
+  display: inline-block;
+  padding: 10px 20px;
+  margin-bottom: 20px;
+  border: none;
+  border-radius: 5px;
+  background-color: #007bff;
+  color: #fff;
+  font-size: 14px;
+  font-weight: bold;
+  text-transform: uppercase;
+  text-decoration: none;
+  transition: background-color 0.3s ease;
+  cursor: pointer;
+}
+
+.top-left-nav-button:hover {
+  background-color: #0056b3;
+}
+
+.loading-spinner {
+  text-align: center;
+  font-size: 18px;
+  color: #6c757d;
+}
+
+.dashboard-heading {
+  font-size: 28px;
+  color: #343a40;
+  margin-bottom: 20px;
+  text-align: center;
+}
+
+.filters-container {
+  margin: 20px 0;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.filters-container label {
+  font-size: 16px;
+  color: #343a40;
+  font-weight: bold;
+}
+
+.filter-select {
+  padding: 8px 12px;
+  font-size: 14px;
+  border: 1px solid #ddd;
+  background: #fff;
+  border-radius: 4px;
+  transition: border 0.3s ease;
+}
+
+.filter-select:hover,
+.filter-select:focus {
+  border: 1px solid #007bff;
+  outline: none;
+}
+
+.summary-section {
+  margin-bottom: 20px;
+}
+
+.summary-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+
+.summary-table th {
+  background-color: #f4f4f4;
+  text-align: left;
+  padding: 8px;
+  border: 1px solid #ddd;
+}
+
+.summary-table td {
+  padding: 8px;
+  border: 1px solid #ddd;
+}
+
+.no-summary {
+  font-style: italic;
+  color: gray;
+}

@@ -1,10 +1,9 @@
 """src.main.py."""
 
 import io
-import json
+import logging
 import uuid
 from datetime import datetime, timezone
-from json import loads
 from typing import Annotated, Any
 
 from celery.result import AsyncResult
@@ -13,16 +12,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from src.core.api import JiraClient
 from src.core.celery_app import celery_app
 from src.core.changelog import convert_to_issue_data
+from src.core.custom_field import extract_client_and_title
 from src.db.database import SessionLocal, engine, get_db
 from src.db.models import Base, CustomFieldAnalysisResult, FetchJob, FetchJobResult, JobStatus
 from src.models.fetch import FetchJobResponse, FetchStatusResponse, FieldAnalysisRequest
 from src.render.csv import CSVRenderer
 from src.render.graph import GraphRenderer
+from src.utils.config import get_config
 from src.workers.tasks import analyze_custom_field, fetch_and_render
 
 app = FastAPI()
+logger = logging.getLogger(__name__)
 
 
 @app.on_event("startup")
@@ -148,11 +151,35 @@ def trigger_fetch(
     return {"task_id": task.id}
 
 
-@app.get("/fetch")
+@app.get("/fetch/jobs")
 def list_fetch_jobs(db: Annotated[Session, Depends(get_db)]) -> list[FetchJobResponse]:
     """Getting jobs list."""
     jobs = db.query(FetchJob).order_by(FetchJob.created_at.desc()).all()
     return [FetchJobResponse.from_orm(job) for job in jobs]
+
+
+@app.get("/fetch/results")
+def list_fetch_results(db: Annotated[Session, Depends(get_db)]) -> list[dict[str, Any]]:
+    """List all fetched issue results."""
+    results = (
+        db.query(FetchJobResult, FetchJob)
+        .join(FetchJob, FetchJobResult.job_id == FetchJob.id)
+        .order_by(FetchJobResult.updated_at.desc())
+        .all()
+    )
+    return [
+        {"issue_key": r.issue_key, "job_id": r.job_id, "updated_at": r.updated_at, "status": j.status}
+        for r, j in results
+    ]
+
+
+@app.get("/fetch/result/{issue_key}")
+def get_result_by_issue_key(issue_key: str, db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
+    """Get result data for given issue key."""
+    result = db.query(FetchJobResult).filter(FetchJobResult.issue_key == issue_key).first()
+    if not result:
+        raise HTTPException(status_code=404, detail="Result not found")
+    return result.data
 
 
 @app.get("/fetch/{task_id}")
@@ -161,25 +188,15 @@ def get_status(task_id: str) -> FetchStatusResponse:
     result = AsyncResult(task_id, app=celery_app)
 
     state = result.state
+    info = result.info
 
-    response = FetchStatusResponse(
-        task_id=task_id,
-        status=state,
-    )
+    response = FetchStatusResponse(task_id=task_id, status=state, result=result.info)
 
-    if isinstance(result.info, dict) and isinstance(result.info.get("progress"), int):
-        response.result = {"progress": result.info["progress"]}
-    elif result.failed():
-        raw_result = result.result
-        try:
-            if isinstance(raw_result, str) and '{"errorMessages"' in raw_result:
-                json_part = raw_result[raw_result.find("{") :]
-                parsed = loads(json_part)
-                response.result = parsed.get("errorMessages", [str(raw_result)])
-            else:
-                response.result = [str(raw_result)]
-        except (json.JSONDecodeError, TypeError, AttributeError):
-            response.result = [str(raw_result)]
+    if isinstance(info, dict):
+        if "progress" in info:
+            response.result = {"progress": info["progress"]}
+        else:
+            response.result = info
     elif result.successful():
         response.result = result.result
 
@@ -189,16 +206,16 @@ def get_status(task_id: str) -> FetchStatusResponse:
 @app.get("/fetch/{job_id}/result")
 def get_result(job_id: str, db: Annotated[Session, Depends(get_db)]) -> list[dict[str, Any]] | None:
     """Getting job result."""
-    result = db.query(FetchJobResult).filter(FetchJobResult.job_id == job_id).first()
+    result = db.query(FetchJobResult).filter(FetchJobResult.job_id == job_id).all()
     if not result:
         raise HTTPException(status_code=404, detail="Result not found")
-    return result.data
+    return [r.data for r in result]
 
 
-@app.get("/fetch/{job_id}/export/csv")
-def export_csv(job_id: str, db: Annotated[Session, Depends(get_db)]) -> StreamingResponse:  # type: ignore[no-any-unimported]
+@app.get("/fetch/{issue_key}/export/csv")
+def export_csv(issue_key: str, db: Annotated[Session, Depends(get_db)]) -> StreamingResponse:  # type: ignore[no-any-unimported]
     """Exporting .csv."""
-    result = db.query(FetchJobResult).filter(FetchJobResult.job_id == job_id).first()
+    result = db.query(FetchJobResult).filter(FetchJobResult.issue_key == issue_key).first()
     if not result:
         raise HTTPException(status_code=404, detail="Result not found")
 
@@ -213,14 +230,14 @@ def export_csv(job_id: str, db: Annotated[Session, Depends(get_db)]) -> Streamin
     return StreamingResponse(
         buffer,
         media_type="text/csv",
-        headers={"Content-Disposition": f"attachment; filename=result_{job_id}.csv"},
+        headers={"Content-Disposition": f"attachment; filename=result_{issue_key}.csv"},
     )
 
 
-@app.get("/fetch/{job_id}/export/graph")
-def export_graph(job_id: str, db: Annotated[Session, Depends(get_db)]) -> Response:  # type: ignore[no-any-unimported]
+@app.get("/fetch/{issue_key}/export/graph")
+def export_graph(issue_key: str, db: Annotated[Session, Depends(get_db)]) -> Response:  # type: ignore[no-any-unimported]
     """Exporting graphs .png inside .zip."""
-    result = db.query(FetchJobResult).filter(FetchJobResult.job_id == job_id).first()
+    result = db.query(FetchJobResult).filter(FetchJobResult.issue_key == issue_key).first()
     if not result:
         raise HTTPException(status_code=404, detail="Result not found")
 
@@ -229,19 +246,19 @@ def export_graph(job_id: str, db: Annotated[Session, Depends(get_db)]) -> Respon
         raise HTTPException(status_code=400, detail="Brak danych do wygenerowania grafu.")
 
     renderer = GraphRenderer()
-    buffer = renderer.render_many_graphs(data)
+    buffer = renderer.render_single_graph(data)
 
     return Response(
         content=buffer.read(),
-        media_type="application/zip",
-        headers={"Content-Disposition": f"attachment; filename=job{job_id}_graphs.zip"},
+        media_type="image/png",
+        headers={"Content-Disposition": f"attachment; filename=job{issue_key}_graph.png"},
     )
 
 
 @app.post("/analyze-field")
 def analyze_field(request: FieldAnalysisRequest) -> dict[str, Any]:
     """Analyze field task endpoint."""
-    task = analyze_custom_field.delay(request.field_to_analyze, request.job_ids)
+    task = analyze_custom_field.delay(request.field_to_analyze, request.issue_keys)
     return {"task_id": task.id, "field_name": request.field_to_analyze}
 
 
@@ -304,3 +321,43 @@ def get_analysis_status(task_id: str) -> dict[str, Any]:
         response["result"] = result.result
 
     return response
+
+
+@app.get("/dashboard-fetch-results")
+def get_dashboard_fetch_results(db: Annotated[Session, Depends(get_db)]) -> list[dict[str, Any]]:
+    """Getting data for dashboard."""
+    config = get_config()
+    jira = JiraClient(config)
+
+    reason_field_id = jira.find_field_id("Przyczyna") or "Brak przyczyny"
+    if reason_field_id is None:
+        logger.warning("Field 'Przyczyna' not found in JIRA. Defaulting all reasons to 'Brak przyczyny'.")
+
+    try:
+        results = db.query(FetchJobResult).all()
+    except Exception as e:
+        logger.exception("Failed to fetch data from the database.")
+        raise HTTPException(status_code=500, detail="Database error. Please try again later.") from e
+
+    response_data = []
+
+    for result in results:
+        data = result.data
+        client, title = extract_client_and_title(data.get("summary", ""))
+        issue_key = data.get("key")
+        project = issue_key.split("-")[0] if issue_key else "Nieznany"
+        reason = data.get(reason_field_id, "Brak przyczyny") if reason_field_id else "Brak przyczyny"
+
+        response_data.append(
+            {
+                "key": issue_key,
+                "project": project,
+                "client": client,
+                "title": title,
+                "reason": reason,
+                "created": data.get("created"),
+                "full_time": data.get("full_time"),
+            },
+        )
+
+    return response_data
