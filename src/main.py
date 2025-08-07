@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from src.core.api import JiraClient
 from src.core.celery_app import celery_app
 from src.core.changelog import convert_to_issue_data
-from src.core.custom_field import extract_client_and_title
+from src.core.custom_field import extract_client_and_title, get_last_commit_update_offline
 from src.db.database import SessionLocal, engine, get_db
 from src.db.models import Base, CustomFieldAnalysisResult, FetchJob, FetchJobResult, JobStatus
 from src.models.fetch import FetchJobResponse, FetchStatusResponse, FieldAnalysisRequest
@@ -369,6 +369,8 @@ def get_issues_version_list(db: Annotated[Session, Depends(get_db)]) -> list[dic
     config = get_config()
     jira = JiraClient(config)
 
+    fcc_cross_version_field_id = jira.find_field_id("FCC Cross-Projects Version") or "Brak pola"
+
     try:
         results = db.query(FetchJobResult).all()
     except Exception as e:
@@ -381,14 +383,22 @@ def get_issues_version_list(db: Annotated[Session, Depends(get_db)]) -> list[dic
         data = result.data
         issue_key = data.get("key")
         issue_id = data.get("issue_id")
-        last_commit_date = jira.get_last_commit_updated(str(issue_id))
+        last_commit_date = get_last_commit_update_offline(data)
         if last_commit_date is None:
             last_commit_date = "Brak commitów"
+
+        fcc_cross_version = (
+            data.get("custom_fields", {}).get(fcc_cross_version_field_id, "Brak wersji")
+            if fcc_cross_version_field_id
+            else "Brak wersji"
+        )
+
         response_data.append(
             {
                 "key": issue_key,
                 "id": issue_id,
                 "last_commit_date": last_commit_date,
+                "fcc_cross_version": fcc_cross_version,
             },
         )
     return response_data

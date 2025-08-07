@@ -57,6 +57,7 @@ function IssueVersionList() {
             <tr>
               <th>Issue Key</th>
               <th>Last Commit Date</th>
+              <th>FCC Cross-Projects Version</th>
             </tr>
           </thead>
           <tbody>
@@ -70,6 +71,7 @@ function IssueVersionList() {
                       })
                     : "Brak danych"}
                 </td>
+                <td>{issue.fcc_cross_version}</td>
               </tr>
             ))}
           </tbody>
