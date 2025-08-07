@@ -361,3 +361,34 @@ def get_dashboard_fetch_results(db: Annotated[Session, Depends(get_db)]) -> list
         )
 
     return response_data
+
+
+@app.get("/issues-version-list")
+def get_issues_version_list(db: Annotated[Session, Depends(get_db)]) -> list[dict[str, Any]]:
+    """Getting data for list of issues with versions."""
+    config = get_config()
+    jira = JiraClient(config)
+
+    try:
+        results = db.query(FetchJobResult).all()
+    except Exception as e:
+        logger.exception("Failed to fetch data from the database.")
+        raise HTTPException(status_code=500, detail="Database error. Please try again later.") from e
+
+    response_data = []
+
+    for result in results:
+        data = result.data
+        issue_key = data.get("key")
+        issue_id = data.get("issue_id")
+        last_commit_date = jira.get_last_commit_updated(str(issue_id))
+        if last_commit_date is None:
+            last_commit_date = "Brak commitów"
+        response_data.append(
+            {
+                "key": issue_key,
+                "id": issue_id,
+                "last_commit_date": last_commit_date,
+            },
+        )
+    return response_data

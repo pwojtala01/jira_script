@@ -29,7 +29,7 @@ def _job_not_found_error(job_id: str) -> NoReturn:
 
 
 @celery_app.task(bind=True, name="src.workers.tasks.fetch_and_render")
-def fetch_and_render(  # type: ignore[no-any-unimported]  # noqa: PLR0915
+def fetch_and_render(  # type: ignore[no-any-unimported]  # noqa: PLR0915, PLR0912, C901
     self: Task,
     job_id: str,
     jql: str,
@@ -75,6 +75,8 @@ def fetch_and_render(  # type: ignore[no-any-unimported]  # noqa: PLR0915
                 continue
 
             existing = db.query(FetchJobResult).filter(FetchJobResult.issue_key == issue_key).first()
+            if existing is not None and existing.updated_at.tzinfo is None:
+                existing.updated_at = existing.updated_at.replace(tzinfo=timezone.utc)
 
             if existing:
                 age = datetime.now(timezone.utc) - existing.updated_at
@@ -104,7 +106,14 @@ def fetch_and_render(  # type: ignore[no-any-unimported]  # noqa: PLR0915
             job.result_summary = f"Error: {e!s}"
             db.commit()
 
-        self.update_state(state="FAILURE", meta={"status": "failed", "error": str(e)})
+        self.update_state(
+            state="FAILURE",
+            meta={
+                "status": "failed",
+                "error": str(e),
+                "exc_type": type(e).__name__,
+            },
+        )
 
         raise self.retry(exc=e, countdown=10, max_retries=3) from e
     finally:

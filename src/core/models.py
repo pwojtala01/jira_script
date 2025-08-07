@@ -20,6 +20,7 @@ class IssueData(BaseModel):
     """Issue data model."""
 
     key: str
+    issue_id: str
     summary: str
     status_history: list[StatusChange]
     assignee: str
@@ -34,3 +35,5 @@ class Config(BaseModel):
     email: EmailStr
     api_token: str
     jira_url: HttpUrl
+    instance_id: str
+    query_hash: str

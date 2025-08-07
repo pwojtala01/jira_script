@@ -69,6 +69,7 @@ def convert_to_issue_data(raw_data: dict[str, Any]) -> IssueData:
 
     return IssueData(
         key=raw_data["key"],
+        issue_id=raw_data["issue_id"],
         summary=raw_data["summary"],
         status_history=status_history,
         assignee=raw_data["assignee"],

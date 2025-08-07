@@ -6,6 +6,7 @@ import JobList from './components/JobList';
 import JobDetails from './components/JobDetails';
 import CustomFieldAnalysisPage from "./components/CustomFieldAnalysisPage";
 import Dashboard from "./components/Dashboard";
+import IssueVersionList from "./components/IssueVersionList";
 
 function App() {
   return (
@@ -16,6 +17,7 @@ function App() {
           <Route path="/status-analyses" element={<JobList />} />
           <Route path="/issue/:issueKey" element={<JobDetails />} />
           <Route path="/custom-field-analyses" element={<CustomFieldAnalysisPage />} />
+          <Route path="/issues-version-list" element={<IssueVersionList />} />
       </Routes>
     </Router>
   );

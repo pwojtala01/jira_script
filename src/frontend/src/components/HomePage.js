@@ -30,6 +30,13 @@ function HomePage() {
             >
                 Dashboard
             </button>
+
+            <button
+                className="homepage-button"
+                onClick={() => navigate('/issues-version-list')}
+            >
+                Wersje
+            </button>
         </div>
     </div>
   );

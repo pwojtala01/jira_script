@@ -3,12 +3,16 @@
 import logging
 import time
 from datetime import datetime
+from typing import Any
 
 import requests
 from requests.auth import HTTPBasicAuth
 
 from src.core.changelog import calc_full_task_time, calc_status_time, parse_status_history
 from src.core.models import Config, IssueData
+from src.utils.logging import setup_logging
+
+setup_logging()
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +24,9 @@ class JiraClient:
         """JiraClient constructor method."""
         self.jira_url = config.jira_url
         self.http_status_ok = 200
+
+        self.instance_id = config.instance_id
+        self.query_hash = config.query_hash
 
         if config.email is None or config.api_token is None:
             env_error = "Brak zmiennych środowiskowych (api_token lub email)."
@@ -46,6 +53,7 @@ class JiraClient:
         data = issue_resp.json()
 
         summary = data["fields"].get("summary", "[brak]")
+        issue_id = data["id"]
         created = datetime.fromisoformat(
             data["fields"].get("created", "[blad_pobrania_daty_utworzenia").replace("Z", "+00:00"),
         )
@@ -60,6 +68,7 @@ class JiraClient:
 
         return IssueData(
             key=issue_key,
+            issue_id=issue_id,
             summary=summary,
             status_history=status_history,
             assignee=assignee,
@@ -161,4 +170,53 @@ class JiraClient:
             v_err = "Failed to connect to JIRA API."
             raise ValueError(v_err) from e
         else:
+            return None
+
+    def get_last_commit_updated(self, issue_id: str) -> str | None:
+        """Getting last commit data from issue."""
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "X-ExperimentalApi": "JiraDevOps",
+        }
+
+        json_data = {
+            "operationName": "servicesMainJiraDevSummaryDevInfoSummaryQuery",
+            "variables": {
+                "issueId": f"ari:cloud:jira:{self.instance_id}:issue/{issue_id}",
+            },
+        }
+
+        url = (
+            f"{self.jira_url}/gateway/api/graphql/pq/{self.query_hash}"
+            f"?operation=servicesMainJiraDevSummaryDevInfoSummaryQuery"
+        )
+
+        try:
+            response = requests.post(url, auth=self.auth, headers=headers, json=json_data, timeout=10)
+
+            parsed_data: dict[str, Any] = response.json()
+
+            last_updated = (
+                parsed_data.get("data", {})
+                .get("jira", {})
+                .get("devOps", {})
+                .get("devOpsIssuePanel", {})
+                .get("devSummaryResult", {})
+                .get("devSummary", {})
+                .get("commit", {})
+                .get("overall", {})
+                .get("lastUpdated", None)
+            )
+
+            return last_updated if isinstance(last_updated, str) else None
+
+        except requests.exceptions.RequestException as e:
+            net_err = f"Network error: {e}"
+            logger.exception(net_err)
+            return None
+
+        except Exception as e:
+            unex_err = f"Unexpected error: {e}"
+            logger.exception(unex_err)
             return None
