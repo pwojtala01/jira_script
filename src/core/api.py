@@ -197,19 +197,34 @@ class JiraClient:
 
             parsed_data: dict[str, Any] = response.json()
 
-            last_updated = (
-                parsed_data.get("data", {})
-                .get("jira", {})
-                .get("devOps", {})
-                .get("devOpsIssuePanel", {})
-                .get("devSummaryResult", {})
-                .get("devSummary", {})
-                .get("commit", {})
-                .get("overall", {})
-                .get("lastUpdated", None)
-            )
+            def deep_get(
+                dictionary: dict[str, Any] | None,
+                keys: list[str],
+                default: str | None = None,
+            ) -> str | None:
+                for key in keys:
+                    if not dictionary or not isinstance(dictionary, dict):
+                        return default
+                    dictionary = dictionary.get(key)
+                if isinstance(dictionary, str):
+                    return dictionary
+                return default
 
-            return last_updated if isinstance(last_updated, str) else None
+            return deep_get(
+                parsed_data,
+                [
+                    "data",
+                    "jira",
+                    "devOps",
+                    "devOpsIssuePanel",
+                    "devSummaryResult",
+                    "devSummary",
+                    "commit",
+                    "overall",
+                    "lastUpdated",
+                ],
+                default=None,
+            )
 
         except requests.exceptions.RequestException as e:
             net_err = f"Network error: {e}"
