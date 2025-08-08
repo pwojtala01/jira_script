@@ -47,3 +47,10 @@ class FieldAnalysisRequest(BaseModel):
 
     field_to_analyze: str
     issue_keys: list[str]
+
+
+class FccVersionDataRequest(BaseModel):
+    """Request fcc version data model."""
+
+    issue_keys: list[dict[str, str]]
+    fcc_cross_version: str

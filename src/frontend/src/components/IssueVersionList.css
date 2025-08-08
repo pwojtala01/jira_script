@@ -1,64 +1,132 @@
-/* Kontener główny komponentu */
 .joblist-container {
-  max-width: 700px;
-  margin: 20px auto;
-  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px;
+  background-color: #f8f9fa;
+  box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.1);
+  border-radius: 8px;
 }
 
-/* Tabela */
+h1 {
+  font-size: 28px;
+  color: #343a40;
+  margin-bottom: 20px;
+  text-align: center;
+}
+
+.filters-container {
+  margin: 20px 0;
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.filter-group label,
+.update-group label {
+  font-size: 16px;
+  color: #343a40;
+  font-weight: bold;
+}
+
+.filter-date,
+.analysis-input {
+  padding: 8px;
+  font-size: 14px;
+  border: 1px solid #ddd;
+  background-color: #fff;
+  border-radius: 4px;
+  transition: border 0.3s ease;
+}
+
+.filter-date:hover,
+.analysis-input:hover,
+.filter-date:focus,
+.analysis-input:focus {
+  border-color: #007bff;
+  outline: none;
+}
+
+.joblist-button {
+  padding: 10px 20px;
+  font-size: 14px;
+  font-weight: bold;
+  text-transform: uppercase;
+  color: #fff;
+  background-color: #007bff;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+}
+
+.joblist-button:hover {
+  background-color: #0056b3;
+}
+
+.joblist-error {
+  color: #dc3545;
+  font-weight: bold;
+  margin: 20px 0;
+}
+
 .joblist-table {
   width: 100%;
   border-collapse: collapse;
   margin-top: 20px;
-  font-size: 16px;
+  background-color: #fff;
 }
 
-/* Nagłówki tabeli */
+.joblist-table th,
+.joblist-table td {
+  padding: 12px;
+  border: 1px solid #ddd;
+  text-align: left;
+}
+
 .joblist-table th {
   background-color: #f2f2f2;
-  text-align: left;
-  padding: 10px;
-  border: 1px solid #ccc;
+  font-weight: bold;
+  color: #4a4a4a;
 }
 
-/* Komórki tabeli */
-.joblist-table td {
-  padding: 10px;
-  border: 1px solid #ddd;
-}
-
-/* Kolorowanie wierszy na zmianę */
 .joblist-table tr:nth-child(even) {
   background-color: #f9f9f9;
 }
 
-/* Efekt hover na wierszu */
 .joblist-table tr:hover {
-  background-color: #f1f1f1;
+  background-color: #e9ecef;
 }
 
-/* Stylowanie błędów */
-.joblist-error {
-  color: #b00020;
-  white-space: pre-wrap;
-  background-color: #fee;
-  padding: 10px;
-  border-radius: 5px;
-  margin-top: 10px;
-}
-
-/* Stylowanie przycisku wstecz */
 .top-left-nav-button {
+  display: inline-block;
   padding: 10px 20px;
-  font-size: 16px;
-  cursor: pointer;
-  background-color: #007bff;
-  color: white;
+  margin-bottom: 20px;
   border: none;
   border-radius: 5px;
+  background-color: #007bff;
+  color: #fff;
+  font-size: 14px;
+  font-weight: bold;
+  text-transform: uppercase;
+  text-decoration: none;
   transition: background-color 0.3s ease;
+  cursor: pointer;
 }
 
 .top-left-nav-button:hover {
   background-color: #0056b3;
+}
+
+.update-group {
+  display: flex;
+  flex-direction: row;
+  gap: 10px;
+  align-items: flex-end;
 }

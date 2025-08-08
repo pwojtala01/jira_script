@@ -235,3 +235,20 @@ class JiraClient:
             unex_err = f"Unexpected error: {e}"
             logger.exception(unex_err)
             return None
+
+    def update_fcc_version(self, issue_key: str, field: str | None, new_value: str) -> None:
+        """Update FCC version field in Jira issue."""
+        issue_info = f"Próbuję zaktualizować zgłoszenie: {issue_key}"
+        logger.info(issue_info)
+        new_value_list = [new_value]
+        data = {"fields": {field: new_value_list}}
+        issue_url = f"{self.jira_url}/rest/api/3/issue/{issue_key}"
+        response = requests.put(issue_url, headers=self.headers, auth=self.auth, json=data, timeout=10)
+
+        status_code_ok = 204
+        if response.status_code == status_code_ok:
+            logger.info("Pole zostało zaktualizowane pomyślnie.")
+        else:
+            res_err = f"Coś poszło nie tak: {response.status_code}"
+            logger.error(res_err)
+            logger.info(response.text)

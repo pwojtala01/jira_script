@@ -40,8 +40,8 @@ def get_last_commit_update_offline(data: dict[str, Any]) -> str | None:  # noqa:
 
     json_start = raw_value.find("json={")
     if json_start == -1:
-        json_error = "Nie znaleziono fragmentu 'json={' w customfield_11200"
-        logger.error(json_error)
+        json_info = "Nie znaleziono fragmentu 'json={' w customfield_11200"
+        logger.info(json_info)
         return None
 
     json_start += len("json=")

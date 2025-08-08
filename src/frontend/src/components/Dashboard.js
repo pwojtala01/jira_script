@@ -112,15 +112,25 @@ function Dashboard() {
     return summary;
   };
 
+  const startOfDay = (date) => {
+    const newDate = new Date(date);
+    newDate.setHours(0, 0, 0, 0);
+    return newDate;
+  };
+
+  const endOfDay = (date) => {
+    const newDate = new Date(date);
+    newDate.setHours(23, 59, 59, 999);
+    return newDate;
+  };
+
   // Funkcja stosująca wszystkie filtry (klient + zakres dat)
   const applyFilters = useCallback(() => {
     let filtered = dashboardData;
 
     if (selectedClient) {
       filtered = filtered.filter((item) =>
-        selectedClient === "Nieznany"
-          ? !item.client // Jeżeli wartość to `null` lub `undefined`
-          : item.client === selectedClient
+        selectedClient === "Nieznany" ? !item.client : item.client === selectedClient
       );
     }
 
@@ -129,14 +139,16 @@ function Dashboard() {
     }
 
     if (startDate) {
-      filtered = filtered.filter((item) => new Date(item.created) >= new Date(startDate));
+      const start = startOfDay(new Date(startDate));
+      filtered = filtered.filter((item) => new Date(item.created) >= start);
     }
 
     if (endDate) {
-      filtered = filtered.filter((item) => new Date(item.created) <= new Date(endDate));
+      const end = endOfDay(new Date(endDate));
+      filtered = filtered.filter((item) => new Date(item.created) <= end);
     }
 
-    setFilteredData(filtered); // Zapisz przefiltrowane dane
+    setFilteredData(filtered);
   }, [dashboardData, selectedClient, selectedProject, startDate, endDate]);
 
   // Obsługa zmian w filtrach

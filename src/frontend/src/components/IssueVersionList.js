@@ -1,19 +1,35 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from 'react-router-dom';
-import "./IssueVersionList.css"; // Plik stylów dostosowany do Twojej aplikacji
+import { useNavigate } from "react-router-dom";
+import "./IssueVersionList.css";
 
-// Funkcja pomocnicza sprawdzająca poprawność daty
+const startOfDay = (date) => {
+  const newDate = new Date(date);
+  newDate.setHours(0, 0, 0, 0);
+  return newDate;
+};
+
+const endOfDay = (date) => {
+  const newDate = new Date(date);
+  newDate.setHours(23, 59, 59, 999);
+  return newDate;
+};
+
 function isValidDate(date) {
   return !isNaN(new Date(date).getTime());
 }
 
 function IssueVersionList() {
   const [issues, setIssues] = useState([]);
+  const [filteredIssues, setFilteredIssues] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [startLastCommitDate, setStartLastCommitDate] = useState("");
+  const [endLastCommitDate, setEndLastCommitDate] = useState("");
+  const [newVersion, setNewVersion] = useState("");
   const navigate = useNavigate();
 
-  // Pobieranie danych z endpointa przy pierwszym renderowaniu komponentu
   useEffect(() => {
     const fetchIssues = async () => {
       setLoading(true);
@@ -25,6 +41,7 @@ function IssueVersionList() {
         }
         const data = await response.json();
         setIssues(data);
+        setFilteredIssues(data);
       } catch (err) {
         setError(err.message);
       } finally {
@@ -35,17 +52,145 @@ function IssueVersionList() {
     fetchIssues();
   }, []);
 
-  // Renderowanie komponentu
+  useEffect(() => {
+    let filtered = issues;
+
+    // Filter by created date
+    if (startDate) {
+      const start = startOfDay(new Date(startDate));
+      filtered = filtered.filter((issue) => new Date(issue.created) >= start);
+    }
+
+    if (endDate) {
+      const end = endOfDay(new Date(endDate));
+      filtered = filtered.filter((issue) => new Date(issue.created) <= end);
+    }
+
+    // Filter by last commit date
+    if (startLastCommitDate) {
+      const startCommit = startOfDay(new Date(startLastCommitDate));
+      filtered = filtered.filter(
+        (issue) => isValidDate(issue.last_commit_date) && new Date(issue.last_commit_date) >= startCommit
+      );
+    }
+
+    if (endLastCommitDate) {
+      const endCommit = endOfDay(new Date(endLastCommitDate));
+      filtered = filtered.filter(
+        (issue) => isValidDate(issue.last_commit_date) && new Date(issue.last_commit_date) <= endCommit
+      );
+    }
+
+    setFilteredIssues(filtered);
+  }, [issues, startDate, endDate, startLastCommitDate, endLastCommitDate]);
+
+  const handleUpdateAll = async () => {
+    if (!newVersion.trim()) {
+      alert("Wprowadź nową wersję FCC przed zatwierdzeniem!");
+      return;
+    }
+
+    const payload = {
+      issue_keys: filteredIssues.map((issue) => ({
+        key: issue.key,
+      })),
+      fcc_cross_version: newVersion.trim(),
+    };
+
+    try {
+      const response = await fetch("http://127.0.0.1:8000/update-version", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (response.ok) {
+        alert("Pomyślnie zaktualizowano FCC wersję dla wszystkich zgłoszeń");
+      } else {
+        const message = await response.text();
+        alert(`Błąd podczas aktualizacji: ${message}`);
+      }
+    } catch (error) {
+      alert(`Wystąpił błąd: ${error.message}`);
+    }
+  };
+
   return (
     <div className="joblist-container">
-      <button
-        className="top-left-nav-button"
-        onClick={() => navigate('/')}
-      >
+      <button className="top-left-nav-button" onClick={() => navigate("/")}>
         Strona główna
       </button>
 
       <h1>Lista zgłoszeń z ostatnimi commitami</h1>
+
+      <div className="filters-container">
+        <div className="filter-group">
+          <label htmlFor="start-date">Data początkowa (created):</label>
+          <input
+            type="date"
+            id="start-date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            className="filter-date"
+          />
+        </div>
+
+        <div className="filter-group">
+          <label htmlFor="end-date">Data końcowa (created):</label>
+          <input
+            type="date"
+            id="end-date"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            className="filter-date"
+          />
+        </div>
+
+        <div className="filter-group">
+          <label htmlFor="start-last-commit-date">Data początkowa (commit):</label>
+          <input
+            type="date"
+            id="start-last-commit-date"
+            value={startLastCommitDate}
+            onChange={(e) => setStartLastCommitDate(e.target.value)}
+            className="filter-date"
+          />
+        </div>
+
+        <div className="filter-group">
+          <label htmlFor="end-last-commit-date">Data końcowa (commit):</label>
+          <input
+            type="date"
+            id="end-last-commit-date"
+            value={endLastCommitDate}
+            onChange={(e) => setEndLastCommitDate(e.target.value)}
+            className="filter-date"
+          />
+        </div>
+
+        <div className="filter-group">
+          <label htmlFor="fcc-input">Nowa wersja FCC:</label>
+          <div className="input-button-row">
+            <input
+              type="text"
+              id="fcc-input"
+              placeholder="Nowa wersja FCC"
+              value={newVersion}
+              onChange={(e) => setNewVersion(e.target.value)}
+              className="analysis-input"
+            />
+            <button
+              className="joblist-button"
+              onClick={handleUpdateAll}
+              disabled={!newVersion.trim()}
+            >
+              Update All
+            </button>
+          </div>
+        </div>
+      </div>
 
       {loading ? (
         <p>Ładowanie danych...</p>
@@ -56,14 +201,16 @@ function IssueVersionList() {
           <thead>
             <tr>
               <th>Issue Key</th>
+              <th>Created</th>
               <th>Last Commit Date</th>
               <th>FCC Cross-Projects Version</th>
             </tr>
           </thead>
           <tbody>
-            {issues.map((issue) => (
+            {filteredIssues.map((issue) => (
               <tr key={issue.key}>
                 <td>{issue.key}</td>
+                <td>{new Date(issue.created).toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" })}</td>
                 <td>
                   {issue.last_commit_date && isValidDate(issue.last_commit_date)
                     ? new Date(issue.last_commit_date).toLocaleString("pl-PL", {

@@ -18,7 +18,7 @@ from src.core.changelog import convert_to_issue_data
 from src.core.custom_field import extract_client_and_title, get_last_commit_update_offline
 from src.db.database import SessionLocal, engine, get_db
 from src.db.models import Base, CustomFieldAnalysisResult, FetchJob, FetchJobResult, JobStatus
-from src.models.fetch import FetchJobResponse, FetchStatusResponse, FieldAnalysisRequest
+from src.models.fetch import FccVersionDataRequest, FetchJobResponse, FetchStatusResponse, FieldAnalysisRequest
 from src.render.csv import CSVRenderer
 from src.render.graph import GraphRenderer
 from src.utils.config import get_config
@@ -31,6 +31,8 @@ logger = logging.getLogger(__name__)
 @app.on_event("startup")
 async def startup_event() -> None:
     """Creating db tables."""
+    """Drop and recreate all tables on startup (dev only!)"""
+    Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
 
 
@@ -168,7 +170,13 @@ def list_fetch_results(db: Annotated[Session, Depends(get_db)]) -> list[dict[str
         .all()
     )
     return [
-        {"issue_key": r.issue_key, "job_id": r.job_id, "updated_at": r.updated_at, "status": j.status}
+        {
+            "issue_key": r.issue_key,
+            "job_id": r.job_id,
+            "created": r.data.get("created"),
+            "updated_at": r.updated_at,
+            "status": j.status,
+        }
         for r, j in results
     ]
 
@@ -383,6 +391,7 @@ def get_issues_version_list(db: Annotated[Session, Depends(get_db)]) -> list[dic
         data = result.data
         issue_key = data.get("key")
         issue_id = data.get("issue_id")
+        created = data.get("created")
         last_commit_date = get_last_commit_update_offline(data)
         if last_commit_date is None:
             last_commit_date = "Brak commitów"
@@ -396,9 +405,27 @@ def get_issues_version_list(db: Annotated[Session, Depends(get_db)]) -> list[dic
         response_data.append(
             {
                 "key": issue_key,
+                "created": created,
                 "id": issue_id,
                 "last_commit_date": last_commit_date,
                 "fcc_cross_version": fcc_cross_version,
             },
         )
     return response_data
+
+
+@app.post("/update-version")
+def update_version(update_data: FccVersionDataRequest) -> None:
+    """Update version in Jira for given issues."""
+    config = get_config()
+    jira = JiraClient(config)
+    issue_keys = update_data.issue_keys
+    fcc_cross_version = update_data.fcc_cross_version
+    field_id = jira.find_field_id("FCC Cross-Projects Version")
+
+    if field_id is None:
+        val_err = "Field ID for 'FCC Cross-Projects Version' not found."
+        raise ValueError(val_err)
+
+    for issue_key in issue_keys:
+        jira.update_fcc_version(issue_key["key"], field_id, fcc_cross_version)
