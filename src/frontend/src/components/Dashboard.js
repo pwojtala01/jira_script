@@ -193,7 +193,7 @@ function Dashboard() {
               <tr>
                 <th>Klient</th>
                 <th>Ilość Zgłoszeń</th>
-                <th>Średni Czas Spędzony</th>
+                <th>Średni Spędzony Czas</th>
                 <th>Najczęstsza Przyczyna</th>
               </tr>
             </thead>
@@ -286,7 +286,7 @@ function Dashboard() {
               <th>Tytuł</th>
               <th>Przyczyna</th>
               <th>Data Zgłoszenia</th>
-              <th>Czas Spędzony</th>
+              <th>Spędzony czas</th>
             </tr>
             </thead>
             <tbody>

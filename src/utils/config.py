@@ -14,6 +14,4 @@ def get_config() -> Config:
         email=os.getenv("EMAIL"),
         api_token=os.getenv("API_TOKEN"),
         jira_url=os.getenv("JIRA_URL"),
-        instance_id=os.getenv("INSTANCE_ID"),
-        query_hash=os.getenv("QUERY_HASH"),
     )

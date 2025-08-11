@@ -1,45 +1,91 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import "./JobList.css"; // używamy istniejących styli
+import "./JobList.css";
+
+const startOfDay = (date) => {
+  const newDate = new Date(date);
+  newDate.setHours(0, 0, 0, 0);
+  return newDate;
+};
+
+const endOfDay = (date) => {
+  const newDate = new Date(date);
+  newDate.setHours(23, 59, 59, 999);
+  return newDate;
+};
+
+function isValidDate(date) {
+  return !isNaN(new Date(date).getTime());
+}
 
 function CustomFieldAnalyzer() {
   const [jobs, setJobs] = useState([]);
+  const [filteredJobs, setFilteredJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [selectedIssueKeys, setSelectedIssueKeys] = useState([]);
   const [fieldName, setFieldName] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const navigate = useNavigate();
 
   useEffect(() => {
-    fetch("http://127.0.0.1:8000/fetch/results")
-      .then((res) => res.json())
-      .then(setJobs)
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
+    const fetchJobs = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const response = await fetch("http://127.0.0.1:8000/fetch/results");
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        const data = await response.json();
+        setJobs(data);
+        setFilteredJobs(data);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchJobs();
   }, []);
 
-  const toggleJobSelection = (issueKey) => {
-    setSelectedIssueKeys((prev) =>
-      prev.includes(issueKey)
-        ? prev.filter((id) => id !== issueKey)
-        : [...prev, issueKey]
-    );
-  };
+  useEffect(() => {
+    let filtered = jobs;
+
+    if (startDate) {
+      const start = startOfDay(new Date(startDate));
+      filtered = filtered.filter(
+        (job) => isValidDate(job.created) && new Date(job.created) >= start
+      );
+    }
+
+    if (endDate) {
+      const end = endOfDay(new Date(endDate));
+      filtered = filtered.filter(
+        (job) => isValidDate(job.created) && new Date(job.created) <= end
+      );
+    }
+
+    setFilteredJobs(filtered);
+  }, [jobs, startDate, endDate]);
 
   const handleStartAnalysis = async () => {
-    if (!fieldName || selectedIssueKeys.length === 0) {
-      alert("Wpisz nazwę pola i wybierz przynajmniej jedno zgłoszenie.");
+    if (!fieldName || filteredJobs.length === 0) {
+      alert("Wpisz nazwę pola i upewnij się, że istnieją przefiltrowane zgłoszenia.");
       return;
     }
+
+    const payload = {
+      field_to_analyze: fieldName,
+      issue_keys: filteredJobs.map((job) => job.issue_key),
+    };
 
     try {
       const res = await fetch("http://127.0.0.1:8000/analyze-field", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          field_to_analyze: fieldName,
-          issue_keys: selectedIssueKeys,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
@@ -65,51 +111,76 @@ function CustomFieldAnalyzer() {
 
   return (
     <div>
-      <p><strong>Podaj pole do analizy:</strong></p>
+      <p>
+        <strong>Podaj pole do analizy:</strong>
+      </p>
       <input
         type="text"
         className="analysis-input"
         value={fieldName}
         onChange={(e) => setFieldName(e.target.value)}
-        placeholder="np. customfield_12345"
+        placeholder="np. analiza ryzyka"
       />
       <button
         className="joblist-button"
         onClick={handleStartAnalysis}
-        disabled={!fieldName || setSelectedIssueKeys.length === 0}
+        disabled={!fieldName || filteredJobs.length === 0}
       >
         Uruchom analizę
       </button>
 
       <hr />
 
-      <h3>Wybierz zgłoszenia do analizy:</h3>
+      <div className="filters-container">
+        <div className="filter-group">
+          <label htmlFor="start-date">Data początkowa:</label>
+          <input
+            type="date"
+            id="start-date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            className="filter-date"
+          />
+        </div>
+
+        <div className="filter-group">
+          <label htmlFor="end-date">Data końcowa:</label>
+          <input
+            type="date"
+            id="end-date"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            className="filter-date"
+          />
+        </div>
+      </div>
+
+      <hr />
 
       {loading ? (
         <p>Ładowanie zgłoszeń...</p>
       ) : error ? (
         <p className="joblist-error">Błąd: {error}</p>
+      ) : filteredJobs.length === 0 ? (
+        <p>Brak zgłoszeń po zastosowaniu filtrów.</p>
       ) : (
         <ul className="joblist-ul">
-          {jobs.map((job) => (
-            <li key={job.issue_key} className="joblist-li">
-              <input
-                type="checkbox"
-                checked={selectedIssueKeys.includes(job.issue_key)}
-                onChange={() => toggleJobSelection(job.issue_key)}
-              />
-              <strong>Issue key:</strong> {job.issue_key}
-              <br />
-              <strong>Status:</strong>{" "}
-              <span className={`status-${job.status.replace("_", "-")}`}>
+          {filteredJobs.map((job) => (
+              <li key={job.issue_key} className="joblist-li">
+                <strong>Issue key:</strong> {job.issue_key}
+                <br/>
+                <strong>Data utworzenia:</strong> {' '}
+                {new Date(job.created).toLocaleString("pl-PL", {timeZone: "Europe/Warsaw"})}<br/>
+                <strong>Status:</strong>{" "}
+                <span className={`status-${job.status.replace("_", "-")}`}>
                 {job.status}
               </span>
-              <br />
-              <strong>Aktualizacja:</strong>{" "}
-              {new Date(job.updated_at + "Z").toLocaleString("pl-PL", {
-                timeZone: "Europe/Warsaw",
-              })}
-            </li>
+                <br/>
+                <strong>Aktualizacja:</strong>{" "}
+                {new Date(job.updated_at + "Z").toLocaleString("pl-PL", {
+                  timeZone: "Europe/Warsaw",
+                })}
+              </li>
           ))}
         </ul>
       )}

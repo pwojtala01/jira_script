@@ -3,7 +3,6 @@
 import logging
 import time
 from datetime import datetime
-from typing import Any
 
 import requests
 from requests.auth import HTTPBasicAuth
@@ -24,9 +23,6 @@ class JiraClient:
         """JiraClient constructor method."""
         self.jira_url = config.jira_url
         self.http_status_ok = 200
-
-        self.instance_id = config.instance_id
-        self.query_hash = config.query_hash
 
         if config.email is None or config.api_token is None:
             env_error = "Brak zmiennych środowiskowych (api_token lub email)."
@@ -170,70 +166,6 @@ class JiraClient:
             v_err = "Failed to connect to JIRA API."
             raise ValueError(v_err) from e
         else:
-            return None
-
-    def get_last_commit_updated(self, issue_id: str) -> str | None:
-        """Getting last commit data from issue."""
-        headers = {
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "X-ExperimentalApi": "JiraDevOps",
-        }
-
-        json_data = {
-            "operationName": "servicesMainJiraDevSummaryDevInfoSummaryQuery",
-            "variables": {
-                "issueId": f"ari:cloud:jira:{self.instance_id}:issue/{issue_id}",
-            },
-        }
-
-        url = (
-            f"{self.jira_url}/gateway/api/graphql/pq/{self.query_hash}"
-            f"?operation=servicesMainJiraDevSummaryDevInfoSummaryQuery"
-        )
-
-        try:
-            response = requests.post(url, auth=self.auth, headers=headers, json=json_data, timeout=10)
-
-            parsed_data: dict[str, Any] = response.json()
-
-            def deep_get(
-                dictionary: dict[str, Any] | None,
-                keys: list[str],
-                default: str | None = None,
-            ) -> str | None:
-                for key in keys:
-                    if not dictionary or not isinstance(dictionary, dict):
-                        return default
-                    dictionary = dictionary.get(key)
-                if isinstance(dictionary, str):
-                    return dictionary
-                return default
-
-            return deep_get(
-                parsed_data,
-                [
-                    "data",
-                    "jira",
-                    "devOps",
-                    "devOpsIssuePanel",
-                    "devSummaryResult",
-                    "devSummary",
-                    "commit",
-                    "overall",
-                    "lastUpdated",
-                ],
-                default=None,
-            )
-
-        except requests.exceptions.RequestException as e:
-            net_err = f"Network error: {e}"
-            logger.exception(net_err)
-            return None
-
-        except Exception as e:
-            unex_err = f"Unexpected error: {e}"
-            logger.exception(unex_err)
             return None
 
     def update_fcc_version(self, issue_key: str, field: str | None, new_value: str) -> None:

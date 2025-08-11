@@ -31,8 +31,6 @@ logger = logging.getLogger(__name__)
 @app.on_event("startup")
 async def startup_event() -> None:
     """Creating db tables."""
-    """Drop and recreate all tables on startup (dev only!)"""
-    Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
 
 

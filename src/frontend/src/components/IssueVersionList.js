@@ -127,7 +127,7 @@ function IssueVersionList() {
 
       <div className="filters-container">
         <div className="filter-group">
-          <label htmlFor="start-date">Data początkowa (created):</label>
+          <label htmlFor="start-date">Data początkowa:</label>
           <input
             type="date"
             id="start-date"
@@ -138,7 +138,7 @@ function IssueVersionList() {
         </div>
 
         <div className="filter-group">
-          <label htmlFor="end-date">Data końcowa (created):</label>
+          <label htmlFor="end-date">Data końcowa:</label>
           <input
             type="date"
             id="end-date"
@@ -176,7 +176,7 @@ function IssueVersionList() {
             <input
               type="text"
               id="fcc-input"
-              placeholder="Nowa wersja FCC"
+              placeholder="np. 2025-11"
               value={newVersion}
               onChange={(e) => setNewVersion(e.target.value)}
               className="analysis-input"
@@ -186,7 +186,7 @@ function IssueVersionList() {
               onClick={handleUpdateAll}
               disabled={!newVersion.trim()}
             >
-              Update All
+              Aktualizuj wszystko
             </button>
           </div>
         </div>
@@ -201,8 +201,8 @@ function IssueVersionList() {
           <thead>
             <tr>
               <th>Issue Key</th>
-              <th>Created</th>
-              <th>Last Commit Date</th>
+              <th>Data utworzenia</th>
+              <th>Data ostatniego commita</th>
               <th>FCC Cross-Projects Version</th>
             </tr>
           </thead>

@@ -88,11 +88,33 @@ Build and run Docker:
 ```bash
 $ docker-compose up --build
 ```
-If your Docker image is already built, run:
+
+If the Docker image is already built, simply run:
 ```bash
 $ docker-compose up
 ```
-#### Then go to http://localhost:3000.
+#### Then open your browser and go to http://localhost:3000.
+
+### ⚠️ Note: 
+#### If you're running the project for the first time, you may encounter a database error. To fix it, follow these:
+
+Stop docker by pressing:
+```bash
+CTRL + C
+``` 
+
+Type in terminal:
+```bash
+$ docker-compose down
+``` 
+
+Finally, start Docker again:
+```bash
+$ docker-compose up
+``` 
+
+#### After that, everything should work fine.
+#### Note: You'll probably need to repeat this process every time you prune your Docker data.
 
 ## Testing (In PyCharm)
 

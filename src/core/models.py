@@ -35,5 +35,3 @@ class Config(BaseModel):
     email: EmailStr
     api_token: str
     jira_url: HttpUrl
-    instance_id: str
-    query_hash: str
