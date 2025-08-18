@@ -11,3 +11,5 @@ redis
 sqlalchemy
 psycopg2-binary
 alembic
+faust-streaming
+aiokafka

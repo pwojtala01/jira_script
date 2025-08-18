@@ -2,7 +2,8 @@
 
 import logging
 import time
-from datetime import datetime
+from collections.abc import Callable
+from contextlib import suppress
 
 import requests
 from requests.auth import HTTPBasicAuth
@@ -10,6 +11,7 @@ from requests.auth import HTTPBasicAuth
 from src.core.changelog import calc_full_task_time, calc_status_time, parse_status_history
 from src.core.models import Config, IssueData
 from src.utils.logging import setup_logging
+from src.utils.time import parse_jira_datetime
 
 setup_logging()
 
@@ -43,18 +45,20 @@ class JiraClient:
         issue_resp = requests.get(issue_url, headers=self.headers, params=issue_params, auth=self.auth, timeout=10)
 
         if issue_resp.status_code != self.http_status_ok:
-            rnt_error = "Błąd szczegółów zgłoszenia %s: %s - %s", issue_key, issue_resp.status_code, issue_resp.text
-            raise RuntimeError(rnt_error)
+            body_snippet = (issue_resp.text or "")[:400]
+            raise RuntimeError(f"Błąd szczegółów zgłoszenia {issue_key}: {issue_resp.status_code} - {body_snippet}")
 
         data = issue_resp.json()
 
         summary = data["fields"].get("summary", "[brak]")
         issue_id = data["id"]
-        created = datetime.fromisoformat(
-            data["fields"].get("created", "[blad_pobrania_daty_utworzenia").replace("Z", "+00:00"),
-        )
-        assignee_field = data["fields"].get("assignee", "[brak]")
-        assignee = "[nieprzypisany]" if assignee_field is None else assignee_field.get("displayName", "[nieprzypisany]")
+
+        created_raw = data["fields"].get("created")
+        created = parse_jira_datetime(created_raw, "created")
+
+        assignee_data = data["fields"].get("assignee")
+        name = assignee_data.get("displayName") if isinstance(assignee_data, dict) else None
+        assignee = name or "[nieprzypisany]"
 
         status_history = parse_status_history(data)
         status_history = calc_status_time(status_history, created)
@@ -73,26 +77,33 @@ class JiraClient:
             created=created,
         )
 
-    def get_all_data(self, jql: str, limit: int | str = "all", batch_size: int = 15) -> list[IssueData]:
+    def get_all_data(  # noqa: PLR0915
+        self,
+        jql: str,
+        limit: int | str = "all",
+        batch_size: int = 15,
+        on_progress: Callable[[int, int, int], None] | None = None,
+    ) -> list[IssueData]:
         """Gets Jira data, with pagination."""
-        start_at = 0
         all_issues_data: list[IssueData] = []
         total_limit = 10**9 if limit == "all" else int(limit)
+        next_token: str | None = None
 
-        search_url = f"{self.jira_url}/rest/api/3/search"
-
+        search_url = f"{self.jira_url}/rest/api/3/search/jql"
         start_time = time.time()
+        issues_done = 0
 
         while len(all_issues_data) < total_limit:
             max_results = min(batch_size, total_limit - len(all_issues_data))
             params = {
                 "jql": jql,
                 "maxResults": str(max_results),
-                "startAt": str(start_at),
                 "fields": "key",
             }
+            if next_token:
+                params["nextPageToken"] = next_token
 
-            logger.info("Wysyłam zapytanie z JQL: %s (startAt=%d)", jql, start_at)
+            logger.info("Wysyłam zapytanie z JQL: %s (nextPageToken=%s)", jql, next_token)
 
             response = requests.get(search_url, headers=self.headers, params=params, auth=self.auth, timeout=10)
 
@@ -104,10 +115,12 @@ class JiraClient:
             data = response.json()
             issues = data.get("issues", [])
 
-            if total_limit <= response.json().get("total", 0):
-                estimated_total = total_limit
+            reported_total = data.get("total")
+            if isinstance(reported_total, int) and reported_total > 0:
+                estimated_total = min(total_limit, reported_total)
             else:
-                estimated_total = response.json().get("total", 0)
+                # fallback, gdy brak sensownego "total" z API
+                estimated_total = min(total_limit, max(issues_done + len(issues), 1))
 
             if not issues:
                 logger.info("Brak zgłoszeń do pobrania.")
@@ -119,20 +132,32 @@ class JiraClient:
                 try:
                     issue_data = self.get_data(issue_key)
                     all_issues_data.append(issue_data)
+                    issues_done += 1
+
+                    if on_progress:
+                        pct = int((issues_done * 100) / max(estimated_total, 1))
+                        pct = min(pct, 99)
+                        with suppress(Exception):
+                            on_progress(issues_done, estimated_total, pct)
                 except Exception as e:
                     logger.exception("Nie udało się pobrać szczegółów zgłoszenia %s", issue_key)
                     errors.append((issue_key, str(e)))
 
-                current = len(all_issues_data)
-                percent = (current / estimated_total) * 100 if estimated_total else 0
-                logger.info("Pobrano: %s/%s (%.1f%%)", current, estimated_total, percent)
+                logger.info(
+                    "DBG totals: reported_total=%s, estimated_total=%s, issues_done=%s, page=%s",
+                    reported_total,
+                    estimated_total,
+                    issues_done,
+                    len(issues),
+                )
+
+                logger.info("Pobrano: %s zgłoszeń", len(all_issues_data))
 
             if errors:
                 logger.warning("Nie udało się pobrać danych dla %d zgłoszeń", len(errors))
 
-            start_at += max_results
-            total = data.get("total", 0)
-            if start_at >= total:
+            next_token = data.get("nextPageToken")
+            if not next_token:
                 break
 
         duration = time.time() - start_time

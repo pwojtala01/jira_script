@@ -1,7 +1,10 @@
 """src.utils.time.py."""
 
+import logging
 import re
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+
+logger = logging.getLogger(__name__)
 
 JSONLike = dict[str, "JSONLike"] | list["JSONLike"] | str | int | float | bool | None | datetime | timedelta | date
 
@@ -50,7 +53,7 @@ def convert_dates(obj: JSONLike) -> JSONLike:
         return {k: convert_dates(v) for k, v in obj.items()}
     if isinstance(obj, list):
         return [convert_dates(v) for v in obj]
-    if isinstance(obj, (datetime, date)):
+    if isinstance(obj, datetime | date):
         return obj.isoformat()
     if isinstance(obj, timedelta):
         return format_timedelta(obj)
@@ -76,3 +79,29 @@ def parse_timedelta(value: timedelta | str) -> timedelta:
             minutes = int(minute_match.group(1))
         return timedelta(days=days, hours=hours, minutes=minutes)
     return timedelta(0)
+
+
+def parse_jira_datetime(raw: str | None, field_name: str = "datetime") -> datetime:
+    """Parsuje datę z Jiry do timezone-aware UTC.
+
+    Obsługuje: 'Z', offsety bez dwukropka (+HHMM/-HHMM), brak strefy i None.
+    """
+    if not raw:
+        logger.warning("Brak wartości pola '%s' w payloadzie Jiry; używam teraz() w UTC", field_name)
+        return datetime.now(UTC)
+
+    s = raw.strip().replace("Z", "+00:00")
+
+    # Zamień końcówkę +HHMM/-HHMM na +HH:MM jeśli brakuje dwukropka
+    s = re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", s)
+
+    try:
+        dt = datetime.fromisoformat(s)
+    except ValueError:
+        logger.exception("Nie udało się sparsować daty Jiry: %r", raw)
+        return datetime.now(UTC)
+
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+
+    return dt.astimezone(UTC)

@@ -2,8 +2,9 @@
 
 import io
 import logging
+import os
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from celery.result import AsyncResult
@@ -16,9 +17,10 @@ from src.core.api import JiraClient
 from src.core.celery_app import celery_app
 from src.core.changelog import convert_to_issue_data
 from src.core.custom_field import extract_client_and_title, get_last_commit_update_offline
+from src.core.kafka_publisher import publish_sync_request
 from src.db.database import SessionLocal, engine, get_db
 from src.db.models import Base, CustomFieldAnalysisResult, FetchJob, FetchJobResult, JobStatus
-from src.models.fetch import FccVersionDataRequest, FetchJobResponse, FetchStatusResponse, FieldAnalysisRequest
+from src.models.fetch import FccVersionDataRequest, FetchJobResponse, FieldAnalysisRequest
 from src.render.csv import CSVRenderer
 from src.render.graph import GraphRenderer
 from src.utils.config import get_config
@@ -36,7 +38,10 @@ async def startup_event() -> None:
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -121,14 +126,14 @@ def load_test_fetch_data(db: Annotated[Session, Depends(get_db)]) -> dict[str, A
         jql="project = TEST",
         status=JobStatus.done,
         result_summary="Test job",
-        created_at=datetime.now(timezone.utc),
-        updated_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
     )
     db.add(job)
     db.commit()
     db.refresh(job)
 
-    job_result = FetchJobResult(job_id=job.id, data=test_issues, created_at=datetime.now(timezone.utc))
+    job_result = FetchJobResult(job_id=job.id, data=test_issues, created_at=datetime.now(UTC))
     db.add(job_result)
     db.commit()
 
@@ -189,24 +194,15 @@ def get_result_by_issue_key(issue_key: str, db: Annotated[Session, Depends(get_d
 
 
 @app.get("/fetch/{task_id}")
-def get_status(task_id: str) -> FetchStatusResponse:
+def get_status(task_id: str) -> dict[str, Any]:
     """Getting task status."""
-    result = AsyncResult(task_id, app=celery_app)
-
-    state = result.state
-    info = result.info
-
-    response = FetchStatusResponse(task_id=task_id, status=state, result=result.info)
-
-    if isinstance(info, dict):
-        if "progress" in info:
-            response.result = {"progress": info["progress"]}
-        else:
-            response.result = info
-    elif result.successful():
-        response.result = result.result
-
-    return response
+    result = celery_app.AsyncResult(task_id)
+    return {
+        "task_id": task_id,
+        "status": result.status,
+        "result": result.info,
+        "traceback": result.traceback,
+    }
 
 
 @app.get("/fetch/{job_id}/result")
@@ -219,7 +215,7 @@ def get_result(job_id: str, db: Annotated[Session, Depends(get_db)]) -> list[dic
 
 
 @app.get("/fetch/{issue_key}/export/csv")
-def export_csv(issue_key: str, db: Annotated[Session, Depends(get_db)]) -> StreamingResponse:  # type: ignore[no-any-unimported]
+def export_csv(issue_key: str, db: Annotated[Session, Depends(get_db)]) -> StreamingResponse:
     """Exporting .csv."""
     result = db.query(FetchJobResult).filter(FetchJobResult.issue_key == issue_key).first()
     if not result:
@@ -241,7 +237,7 @@ def export_csv(issue_key: str, db: Annotated[Session, Depends(get_db)]) -> Strea
 
 
 @app.get("/fetch/{issue_key}/export/graph")
-def export_graph(issue_key: str, db: Annotated[Session, Depends(get_db)]) -> Response:  # type: ignore[no-any-unimported]
+def export_graph(issue_key: str, db: Annotated[Session, Depends(get_db)]) -> Response:
     """Exporting graphs .png inside .zip."""
     result = db.query(FetchJobResult).filter(FetchJobResult.issue_key == issue_key).first()
     if not result:
@@ -425,5 +421,15 @@ def update_version(update_data: FccVersionDataRequest) -> None:
         val_err = "Field ID for 'FCC Cross-Projects Version' not found."
         raise ValueError(val_err)
 
-    for issue_key in issue_keys:
-        jira.update_fcc_version(issue_key["key"], field_id, fcc_cross_version)
+    ok_issue_keys: list[str] = []
+    failed_issue_keys: list[str] = []
+
+    for item in issue_keys:
+        issue_key = item["key"]
+        try:
+            jira.update_fcc_version(issue_key, field_id, fcc_cross_version)
+            ok_issue_keys.append(issue_key)
+        except Exception:
+            failed_issue_keys.append(issue_key)
+    if ok_issue_keys:
+        publish_sync_request(ok_issue_keys, event_type="version_update", requested_by=os.getenv("EMAIL"))

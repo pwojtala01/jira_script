@@ -50,7 +50,7 @@ function JobList() {
         setJobStatus(json.status);
 
         if (json.status === "PROGRESS" || json.status === "STARTED") {
-          setProgress(json.result?.progress || 0);
+          setProgress(json.result?.progress ?? 0);
         } else if (json.status === 'SUCCESS' || json.status === 'FAILURE') {
           clearInterval(interval);
           setPolling(false);
@@ -86,7 +86,7 @@ function JobList() {
         setPolling(false);
         setSubmitError(err.message);
       }
-    }, 2000);
+    }, 1000);
 
     return () => clearInterval(interval);
   }, [polling, taskId]);

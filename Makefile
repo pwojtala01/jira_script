@@ -15,10 +15,10 @@ bugs:
 SRC = src
 
 lint:
-	black --check $(SRC)
-	mypy $(SRC)
 	ruff check $(SRC)
+	mypy --config-file pyproject.toml $(SRC)
+	black --check $(SRC)
 
 format:
-	black $(SRC)
 	ruff check $(SRC) --fix
+	black $(SRC)

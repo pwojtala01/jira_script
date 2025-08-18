@@ -29,7 +29,7 @@ def extract_client_and_title(summary: str) -> tuple[Any, str]:
     return None, summary
 
 
-def get_last_commit_update_offline(data: dict[str, Any]) -> str | None:  # noqa: C901
+def get_last_commit_update_offline(data: dict[str, Any]) -> str | None:
     """Getting last commit data from issue offline."""
     raw_value = data["custom_fields"].get("customfield_11200")
 

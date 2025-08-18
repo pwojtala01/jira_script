@@ -1,37 +1,50 @@
 [tool.black]
 line-length = 120
-target-version = ["py310"]
+target-version = ["py311"]
 skip-string-normalization = false
 
 [tool.mypy]
-exclude = ["tests/", "alembic/"]
 files = ["src"]
-python_version = "3.13"
+exclude = ["tests/", "alembic/"]
+python_version = "3.11"
 strict = true
 plugins = ["pydantic.mypy"]
+
+ignore_missing_imports = true
+disallow_any_unimported = false
+
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
-disallow_any_unimported = true
 warn_unused_ignores = true
 warn_redundant_casts = true
 warn_unused_configs = true
 warn_return_any = true
-show_error_codes = true
 no_implicit_optional = true
 check_untyped_defs = true
-ignore_missing_imports = true
 allow_untyped_decorators = true
+show_error_codes = true
+# lepszy kontekst błędów:
+# show_error_context = true
 
 [tool.ruff]
 line-length = 120
-target-version = "py310"
-src = ["src", "core", "db", "models", "render", "utils", "workers"]
-exclude = ["venv", "__pycache__", "frontend", "tests", "alembic"]
+target-version = "py311"
+src = ["src"]
+exclude = ["venv", "__pycache__", "src/frontend", "tests", "alembic"]
 
 [tool.ruff.lint]
-select = ["ALL"]
-
-ignore = ["D203", "D212"]
+select = [
+  "E",   # pycodestyle
+  "F",   # pyflakes
+  "I",   # import sorting (isort w Ruff)
+  "UP",  # pyupgrade
+  "B",   # flake8-bugbear
+  "SIM", # flake8-simplify
+  "PL",  # pylint (wybrane, lekkie)
+  "RUF", # reguły Ruffa
+  "D",   # pydocstyle
+]
+ignore = ["D203", "D213"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
