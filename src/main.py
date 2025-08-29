@@ -4,11 +4,14 @@ import io
 import logging
 import os
 import uuid
-from datetime import UTC, datetime
-from typing import Annotated, Any
+from collections import defaultdict
+from collections.abc import Mapping
+from datetime import UTC, date, datetime, time
+from types import MappingProxyType
+from typing import Annotated, Any, cast
 
 from celery.result import AsyncResult
-from fastapi import Body, Depends, FastAPI, HTTPException, Response
+from fastapi import Body, Depends, FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
@@ -20,10 +23,10 @@ from src.core.custom_field import extract_client_and_title, get_last_commit_upda
 from src.core.kafka_publisher import publish_sync_request
 from src.db.database import SessionLocal, engine, get_db
 from src.db.models import Base, CustomFieldAnalysisResult, FetchJob, FetchJobResult, JobStatus
-from src.models.fetch import FccVersionDataRequest, FetchJobResponse, FieldAnalysisRequest
+from src.models.fetch import FccVersionDataRequest, FetchJobResponse, FieldAnalysisRequest, QuarterlyPayload
 from src.render.csv import CSVRenderer
 from src.render.graph import GraphRenderer
-from src.utils.config import get_config
+from src.utils.config import get_config, get_teams
 from src.workers.tasks import analyze_custom_field, fetch_and_render
 
 app = FastAPI()
@@ -137,7 +140,7 @@ def load_test_fetch_data(db: Annotated[Session, Depends(get_db)]) -> dict[str, A
     db.add(job_result)
     db.commit()
 
-    return {"message": "Testowy fetch job utworzony", "job_id": job.id}
+    return {"message": "Test fetch job created", "job_id": job.id}
 
 
 @app.post("/fetch")
@@ -223,7 +226,7 @@ def export_csv(issue_key: str, db: Annotated[Session, Depends(get_db)]) -> Strea
 
     data = convert_to_issue_data(result.data) if result.data is not None else []
     if not data:
-        raise HTTPException(status_code=400, detail="Brak danych do wygenerowania .csv.")
+        raise HTTPException(status_code=400, detail="No data to generate .csv.")
 
     renderer = CSVRenderer()
     csv_string = renderer.render_to_string(data)
@@ -245,7 +248,7 @@ def export_graph(issue_key: str, db: Annotated[Session, Depends(get_db)]) -> Res
 
     data = convert_to_issue_data(result.data) if result.data is not None else []
     if not data:
-        raise HTTPException(status_code=400, detail="Brak danych do wygenerowania grafu.")
+        raise HTTPException(status_code=400, detail="No data to generate a graph.")
 
     renderer = GraphRenderer()
     buffer = renderer.render_single_graph(data)
@@ -275,7 +278,7 @@ def get_analysis_result(field_name: str) -> dict[str, Any]:
             .first()
         )
         if not result:
-            raise HTTPException(status_code=404, detail="Wynik analizy nie znaleziony")
+            raise HTTPException(status_code=404, detail="Analysis result not found")
 
         return {
             "field_name": result.field_name,
@@ -433,3 +436,172 @@ def update_version(update_data: FccVersionDataRequest) -> None:
             failed_issue_keys.append(issue_key)
     if ok_issue_keys:
         publish_sync_request(ok_issue_keys, event_type="version_update", requested_by=os.getenv("EMAIL"))
+
+
+@app.get("/quarterly")
+def get_quarterly_epic_metrics(  # noqa: PLR0915
+    date_from: Annotated[date, Query(description="YYYY-MM-DD")],
+    date_to: Annotated[date, Query(description="YYYY-MM-DD")],
+    board_id: Annotated[int | None, Query(description="Opcjonalnie: ID boardu (domyślnie 74)")] = None,
+) -> dict[str, Any]:
+    """Gives report."""
+    if date_to < date_from:
+        raise HTTPException(status_code=400, detail="date_to cannot be earlier than date_from")
+
+    start_dt = datetime.combine(date_from, time.min, tzinfo=UTC)
+    end_dt = datetime.combine(date_to, time.max, tzinfo=UTC)
+
+    config = get_config()
+    teams = get_teams()
+    effective_board_id = board_id or 74
+
+    jira = JiraClient(config)
+    sp_fields = jira.get_story_points_fields()
+
+    # Wszystkie sprinty z boardu (raz)
+    all_sprints = jira.list_sprints_for_board(effective_board_id)
+
+    output: dict[str, dict[str, Any]] = {}
+
+    for team in teams:
+        # Sprinty zespołu w zakresie
+        team_sprints = jira.filter_sprints_for_team_and_range(all_sprints, team, start_dt, end_dt)
+        sprint_ids = [sp["id"] for sp in team_sprints if sp.get("id") is not None]
+        if not sprint_ids:
+            output[team] = {"sprints": [], "epics": []}
+            continue
+
+        # Pełna pula issues ze sprintów -> mapowanie epików (lekki zestaw pól)
+        sprint_issues_full = jira.get_sprint_issues(sprint_ids)
+        sprint_by_key = {it["key"]: it for it in sprint_issues_full if it.get("key")}
+
+        epic_by_issue_key: dict[str, str | None] = {}
+        for it in sprint_issues_full:
+            epic_by_issue_key[it["key"]] = jira._extract_epic_key_from_issue(it)
+
+        # DONE-issues ze sprintów -> baza do liczenia
+        done_issues = jira.get_done_issues_in_sprints(sprint_ids, sp_fields)
+        done_by_key = {it["key"]: it for it in done_issues if it.get("key")}
+
+        # Okna sprintowe
+        windows_by_issue = jira.build_issue_windows_from_sprints(team_sprints)  # per-issue
+        team_windows = jira.get_windows_for_sprints(team_sprints)  # zmergowane okna zespołu
+
+        # Agregacja per root (tylko DONE-issues; worklog w oknach sprintów)
+        per_root = jira.aggregate_per_root_done_issues_in_windows(
+            done_issues,
+            sp_fields=sp_fields,
+            windows_by_issue=windows_by_issue,
+        )
+
+        # Funkcje pomocnicze do ustalania epika po łańcuchu parentów
+        _done_view: Mapping[str, Any] = MappingProxyType(done_by_key)
+        _sprint_view: Mapping[str, Any] = MappingProxyType(sprint_by_key)
+
+        def _parent_key_of(
+            ikey: str,
+            done_map: Mapping[str, Any] = _done_view,
+            sprint_map: Mapping[str, Any] = _sprint_view,
+        ) -> str | None:
+            node = done_map.get(ikey) or sprint_map.get(ikey)
+            if not node:
+                return None
+            f = node.get("fields") or {}
+            return (f.get("parent") or {}).get("key")
+
+        _epic_map = MappingProxyType(epic_by_issue_key)  # zamrożony widok
+
+        def resolve_epic_for_issue(ikey: str, epic_map: Mapping[str, Any] = _epic_map) -> str | None:
+            seen: set[str] = set()
+            cur: str | None = ikey
+            while cur and cur not in seen:
+                seen.add(cur)
+                ekey = cast(str | None, epic_map.get(cur))
+                if ekey:
+                    return ekey
+                cur = _parent_key_of(cur)
+            return None
+
+        # Sumowanie metryk per epik
+        epic_metrics: dict[str, dict[str, float | int]] = defaultdict(
+            lambda: {"story_points": 0.0, "time_spent_seconds": 0, "tasks": 0, "bugs": 0}
+        )
+        for root_key, metr in (per_root or {}).items():
+            ekey = resolve_epic_for_issue(root_key) or "INNE"
+            agg = epic_metrics[ekey]
+            agg["story_points"] = float(agg["story_points"]) + float(metr.get("story_points", 0) or 0)
+            agg["time_spent_seconds"] = int(agg["time_spent_seconds"]) + int(metr.get("time_spent_seconds", 0) or 0)
+            agg["tasks"] = int(agg["tasks"]) + int(metr.get("tasks", 0) or 0)
+            agg["bugs"] = int(agg["bugs"]) + int(metr.get("bugs", 0) or 0)
+
+        # Dociągnięcie detali epików + doliczenie SP/worklog epika (worklog w team_windows)
+        epic_keys_used = {k for k in epic_metrics if k != "INNE"}
+        epics_raw = jira.fetch_epics(epic_keys_used) if epic_keys_used else []
+        epics_by_key = {e["key"]: e for e in epics_raw}
+
+        epic_items: list[dict[str, Any]] = []
+        for e_key in sorted(epic_keys_used):
+            e_issue = epics_by_key.get(e_key, {"fields": {}})
+            fields = e_issue.get("fields", {}) or {}
+
+            row_metrics = dict(epic_metrics.get(e_key, {}))  # kopia
+            # SP epika (bez okien - jak dotychczas) + worklog epika w oknach sprintów zespołu
+            row_metrics["story_points"] = float(row_metrics.get("story_points", 0.0)) + float(
+                jira._read_story_points(fields, sp_fields)
+            )
+            if team_windows:
+                try:
+                    wl_epic = jira._get_worklog_seconds_in_windows(e_key, team_windows)
+                    row_metrics["time_spent_seconds"] = int(row_metrics.get("time_spent_seconds", 0)) + int(wl_epic)
+                except Exception:
+                    pass
+
+            epic_items.append(
+                {
+                    "key": e_key,
+                    "summary": fields.get("summary"),
+                    "status": (fields.get("status") or {}).get("name"),
+                    "created": fields.get("created"),
+                    "updated": fields.get("updated"),
+                    "metrics": row_metrics,
+                }
+            )
+
+        # Kubeł „INNE” (bez detali epika)
+        if "INNE" in epic_metrics:
+            epic_items.append(
+                {
+                    "key": "INNE",
+                    "summary": "INNE",
+                    "status": None,
+                    "created": None,
+                    "updated": None,
+                    "metrics": epic_metrics["INNE"],
+                }
+            )
+
+        # Sort: „INNE” na końcu, potem summary, potem key
+        def sort_key(x: dict[str, Any]) -> tuple[bool, str, str]:
+            return (x["key"] == "INNE", (x.get("summary") or ""), (x.get("key") or ""))
+
+        epic_items.sort(key=sort_key)
+
+        output[team] = {
+            "sprints": [str(sp.get("name") or "") for sp in team_sprints],
+            "epics": epic_items,
+        }
+
+    return {
+        "board_id": effective_board_id,
+        "date_from": date_from,
+        "date_to": date_to,
+        "jira_base_url": str(jira.jira_url).rstrip("/"),
+        "teams": output,
+    }
+
+
+@app.post("/quarterly/export")
+def export_quarterly_xlsx(payload: QuarterlyPayload) -> StreamingResponse:
+    """Export report to .xlsx."""
+    renderer = CSVRenderer()
+    return renderer.render_raport(payload)

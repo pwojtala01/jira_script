@@ -34,13 +34,13 @@ def get_last_commit_update_offline(data: dict[str, Any]) -> str | None:
     raw_value = data["custom_fields"].get("customfield_11200")
 
     if not raw_value:
-        log_err = "Brak danych w customfield_11200"
+        log_err = "No data in customfield_11200"
         logger.error(log_err)
         return None
 
     json_start = raw_value.find("json={")
     if json_start == -1:
-        json_info = "Nie znaleziono fragmentu 'json={' w customfield_11200"
+        json_info = "Fragment not found 'json={' w customfield_11200"
         logger.info(json_info)
         return None
 
@@ -62,7 +62,7 @@ def get_last_commit_update_offline(data: dict[str, Any]) -> str | None:
                 break
 
     if not json_str:
-        json_err_2 = "Nie udało się wyciągnąć treści JSON z customfield_11200"
+        json_err_2 = "Failed to extract JSON content from customfield_11200"
         logger.error(json_err_2)
         return None
 
@@ -70,12 +70,12 @@ def get_last_commit_update_offline(data: dict[str, Any]) -> str | None:
         parsed_json = json.loads(json_str)
         return cast("str | None", parsed_json["cachedValue"]["summary"]["repository"]["overall"]["lastUpdated"])
     except json.JSONDecodeError as e:
-        decode_err = f"Błąd JSON decode: {e}"
+        decode_err = f"JSON decode error: {e}"
         json_str_err = f"json_str: {json_str}"
         logger.exception(decode_err)
         logger.exception(json_str_err)
         return None
     except KeyError as e:
-        key_err = f"Brakujący klucz: {e}"
+        key_err = f"Missing key: {e}"
         logger.exception(key_err)
         return None

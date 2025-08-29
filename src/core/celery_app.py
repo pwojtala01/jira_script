@@ -1,4 +1,4 @@
-"""Celery configuration."""
+"""src.core.celery_app.py."""
 
 import os
 

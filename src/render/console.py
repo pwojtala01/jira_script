@@ -17,9 +17,9 @@ class ConsoleRenderer(Renderer):
     def render(self, data: list[IssueData]) -> None:
         """Default render function."""
         for d in data:
-            logger.info("Zgłoszenie: %s", d.key)
-            logger.info("Osoba przypisana: %s", d.assignee)
-            logger.info("Przepływ statusów")
+            logger.info("Issue: %s", d.key)
+            logger.info("Assigned person: %s", d.assignee)
+            logger.info("Status flow")
             for status in d.status_history:
                 logger.info(
                     "%s -> %s : %s",
@@ -35,5 +35,5 @@ class ConsoleRenderer(Renderer):
             hours = (total_seconds % 86400) // 3600
             minutes = (total_seconds % 3600) // 60
 
-            logger.info("Całkowity czas cyklu: %s d %s h %s m", days, hours, minutes)
+            logger.info("Total cycle time: %s d %s h %s m", days, hours, minutes)
             logger.info("")

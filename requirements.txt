@@ -13,3 +13,6 @@ psycopg2-binary
 alembic
 faust-streaming
 aiokafka
+PyYAML
+types-PyYAML
+openpyxl

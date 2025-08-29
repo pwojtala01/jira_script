@@ -1,6 +1,6 @@
-"""Data models for responses."""
+"""src.models.fetch.py."""
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from typing import Any
 
@@ -54,3 +54,40 @@ class FccVersionDataRequest(BaseModel):
 
     issue_keys: list[dict[str, str]]
     fcc_cross_version: str
+
+
+class Metrics(BaseModel):
+    """Report metrics data model."""
+
+    story_points: float = 0.0
+    time_spent_seconds: int = 0
+    tasks: int = 0
+    bugs: int = 0
+    dev_bugs: int = 0
+
+
+class EpicItem(BaseModel):
+    """Report epic item data model."""
+
+    key: str | None = None
+    summary: str | None = None
+    status: str | None = None
+    created: str | None = None
+    updated: str | None = None
+    metrics: Metrics = Metrics()
+
+
+class TeamBucket(BaseModel):
+    """Report team bucket data model."""
+
+    sprints: list[str] = []
+    epics: list[EpicItem] = []
+
+
+class QuarterlyPayload(BaseModel):
+    """Report quarterly payload data model."""
+
+    board_id: int
+    date_from: date
+    date_to: date
+    teams: dict[str, TeamBucket]

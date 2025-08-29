@@ -1,0 +1,202 @@
+/* ===== Przyciski – wspólne ===== */
+.btn-primary,
+.top-left-nav-button {
+  display: inline-block;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 5px;
+  background-color: #007bff;
+  color: #fff;
+  font-size: 14px;
+  font-weight: bold;
+  text-transform: uppercase;
+  text-decoration: none;
+  transition: background-color 0.3s ease;
+  cursor: pointer;
+}
+.btn-primary:hover,
+.top-left-nav-button:hover {
+  background-color: #0056b3;
+}
+
+.top-left-nav-button {
+  display: inline-block;
+  padding: 10px 20px;
+  margin-bottom: 20px;
+  border: none;
+  border-radius: 5px;
+  background-color: #007bff;
+  color: #fff;
+  font-size: 14px;
+  font-weight: bold;
+  text-transform: uppercase;
+  text-decoration: none;
+  transition: background-color 0.3s ease;
+  cursor: pointer;
+}
+
+.top-left-nav-button:hover {
+  background-color: #0056b3;
+}
+
+/* Pasek akcji nad kartą */
+.page-actions {
+  max-width: 1200px;
+  margin: 0 auto 12px auto; /* margines pod przyciskiem, żeby tło nie podjeżdżało */
+}
+
+/* ===== Karta (spójna z dashboard) ===== */
+.dashboard-container {
+  max-width: 1200px;
+  margin: 0 auto 24px auto;
+  padding: 20px;
+  background-color: #f8f9fa;
+  box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.1);
+  border-radius: 8px;
+}
+
+.dashboard-heading {
+  font-size: 28px;
+  color: #343a40;
+  margin-bottom: 16px;
+  text-align: center;
+}
+
+/* ===== Filtry ===== */
+.filters-container {
+  margin: 12px 0 10px 0;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.filters-container label {
+  font-size: 16px;
+  color: #343a40;
+  font-weight: bold;
+}
+.filter-select {
+  padding: 8px 12px;
+  font-size: 14px;
+  border: 1px solid #ddd;
+  background: #fff;
+  border-radius: 4px;
+  transition: border 0.3s ease;
+}
+.filter-select:hover,
+.filter-select:focus {
+  border: 1px solid #007bff;
+  outline: none;
+}
+
+/* ===== Meta / komunikaty ===== */
+.report-meta {
+  margin: 6px 0 14px 0;
+  color: #495057;
+  text-align: center;
+}
+.loading-spinner {
+  text-align: center;
+  font-size: 18px;
+  color: #6c757d;
+  margin: 20px 0;
+}
+.dashboard-error {
+  color: #dc3545;
+  font-weight: bold;
+  margin: 20px 0;
+}
+.no-report {
+  font-style: italic;
+  color: gray;
+  margin-top: 10px;
+  text-align: center;
+}
+
+/* ===== Tabela ===== */
+.table-scroll-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.dashboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+  background: #fff;
+}
+.dashboard-table th,
+.dashboard-table td {
+  border: 1px solid #ddd;
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+.dashboard-table th {
+  background-color: #f2f2f2;
+  font-weight: bold;
+  color: #4a4a4a;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.dashboard-table tr:nth-child(even) {
+  background-color: #f9f9f9;
+}
+.dashboard-table tr:hover {
+  background-color: #e9ecef;
+  cursor: default;
+}
+
+.quarterly-table .num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.totals-row td {
+  font-weight: 700;
+  background: #f8f9fa;
+}
+
+/* ===== Sekcja zespołu – estetyczna nazwa ===== */
+.team-section {
+  margin-bottom: 28px;
+}
+.team-title {
+  display: flex;
+  justify-content: center;
+  margin-top: 8px;
+  margin-bottom: 6px;
+}
+.team-badge {
+  display: inline-block;
+  background: #e7f1ff;
+  color: #0b5ed7;
+  border: 1px solid #cfe2ff;
+  padding: 6px 12px;
+  border-radius: 999px; /* „pigułka” */
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+/* Drobne dopieszczenia */
+.dashboard-table td[title] {
+  word-break: break-word;
+}
+
+.sprint-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 14px;
+}
+
+/* Korzystamy z istniejącego wyglądu .team-badge, tylko ciut mniejsze */
+.team-badge.sprint-badge {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 9999px; /* pewność, że to "kółeczko/pill" */
+  opacity: 0.95;
+}

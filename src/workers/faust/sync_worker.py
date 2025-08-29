@@ -32,7 +32,7 @@ topic_sync = app.topic(TOPIC_SYNC)
 
 
 async def perform_sync(issue_keys: list[str], correlation_id: str | None, event_type: str) -> None:
-    """Wywołuje realny sync po kluczach w wątku (nie blokuje event loopa)."""
+    """Calls real sync over keys in the thread (does not block the event loop)."""
     if not issue_keys:
         return
 
@@ -57,7 +57,7 @@ async def sync_agent(stream: AsyncIterable[str | bytes]) -> None:
         try:
             data = json.loads(raw)
         except Exception:
-            log.exception("Nieprawidłowy payload (nie-JSON) - pomijam")
+            log.exception("Invalid payload (non-JSON) - skipping")
             continue
 
         issue_keys = _dedupe(data.get("issue_keys", []))
@@ -74,7 +74,7 @@ async def sync_agent(stream: AsyncIterable[str | bytes]) -> None:
                 await perform_sync(batch, correlation_id, event_type)
             except Exception:
                 # Nie wywracamy workera na jednym batchu
-                log.exception("Błąd perform_sync dla batch=%d (corr=%s)", len(batch), correlation_id)
+                log.exception("perform_sync error for batch=%d (corr=%s)", len(batch), correlation_id)
 
 
 if __name__ == "__main__":

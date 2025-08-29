@@ -14,10 +14,7 @@ from src.db.models import FetchJobResult
 
 
 def store_results_unconditional(processed_data: Iterable[dict[str, Any]], *, job_id: str | None = None) -> int:
-    """Zapisuje/aktualizuje wyniki BEZ sprawdzania wieku rekordu.
-
-    Zwraca liczbę zapisanych/zmodyfikowanych rekordów.
-    """
+    """Saving/updating data in db."""
     saved = 0
     db: Session = SessionLocal()
     try:

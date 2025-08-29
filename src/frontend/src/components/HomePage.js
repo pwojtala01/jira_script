@@ -37,6 +37,13 @@ function HomePage() {
             >
                 Wersje
             </button>
+
+            <button
+                className="homepage-button"
+                onClick={() => navigate('/quarterly')}
+            >
+                Executive board
+            </button>
         </div>
     </div>
   );

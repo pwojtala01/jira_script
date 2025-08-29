@@ -12,10 +12,7 @@ from src.utils.time import convert_dates  # ta sama funkcja co w tasku
 
 
 def sync_issues_by_keys(issue_keys: Sequence[str]) -> int:
-    """Pobiera zgłoszenia po kluczach i bezwarunkowo zapisuje je do DB.
-
-    Zwraca liczbę zapisanych/zmodyfikowanych rekordów.
-    """
+    """Retrieving issues and saving them to db."""
     if not issue_keys:
         return 0
 

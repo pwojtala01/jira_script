@@ -23,6 +23,7 @@ repos:
           - pydantic
           - requests
           - types-requests
+          - types-PyYAML
         pass_filenames: false
         args:
           - --config-file=pyproject.toml

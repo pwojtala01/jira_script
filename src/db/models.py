@@ -11,11 +11,11 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 class Base(DeclarativeBase):
-    """Base."""
+    """Base model."""
 
 
 class JobStatus(str, enum.Enum):
-    """Job status model."""
+    """JobStatus model."""
 
     created = "created"
     in_progress = "in_progress"
@@ -24,7 +24,7 @@ class JobStatus(str, enum.Enum):
 
 
 class FetchJob(Base):
-    """Fetch job model."""
+    """FetchJob model."""
 
     __tablename__ = "fetch_jobs"
 
@@ -41,7 +41,7 @@ class FetchJob(Base):
 
 
 class FetchJobResult(Base):
-    """Model przechowujący dane z analizy."""
+    """FetchJobResult model."""
 
     __tablename__ = "fetch_job_results"
 
@@ -57,7 +57,7 @@ class FetchJobResult(Base):
 
 
 class CustomFieldAnalysisResult(Base):
-    """Wynik analizy customowego pola."""
+    """CustomFieldAnalysisResult model."""
 
     __tablename__ = "custom_field_analysis_results"
 

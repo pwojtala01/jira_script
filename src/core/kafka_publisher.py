@@ -20,7 +20,7 @@ def _payload(
     requested_by: str | None,
     correlation_id: str | None,
 ) -> tuple[bytes, str]:
-    """Buduje payload JSON i zwraca (bytes, correlation_id)."""
+    """Building JSON payload."""
     keys = [k for k in issue_keys if k]
     keys = list(dict.fromkeys(keys))  # dedupe
     if not keys:
@@ -37,7 +37,7 @@ def _payload(
 
 
 async def _send_once(value: bytes, key: bytes, topic: str | None = None) -> None:
-    """Tworzy producenta, wysyła 1 wiadomość i zamyka połączenie."""
+    """Creates a producer, sends 1 message and closes the connection."""
     brokers = [b.strip() for b in KAFKA_BROKERS.split(",") if b.strip()]
     producer = AIOKafkaProducer(bootstrap_servers=brokers, linger_ms=10)
     await producer.start()
@@ -54,7 +54,7 @@ async def publish_sync_request_async(
     correlation_id: str | None = None,
     topic: str | None = None,
 ) -> None:
-    """Asynchroniczna wersja — użyj w async kontekście."""
+    """Asynchronous version - use in async context."""
     value, corr = _payload(issue_keys, event_type, requested_by, correlation_id)
     await _send_once(value, corr.encode("utf-8"), topic)
 
@@ -66,7 +66,7 @@ def publish_sync_request(
     correlation_id: str | None = None,
     topic: str | None = None,
 ) -> None:
-    """Synchronijna wersja — wywołuj z endpointów sync."""
+    """Synchronous version - call from sync endpoints."""
     value, corr = _payload(issue_keys, event_type, requested_by, correlation_id)
     # Tworzymy nową pętlę na czas wysyłki, więc nie ma konfliktu z innymi loopami.
     asyncio.run(_send_once(value, corr.encode("utf-8"), topic))

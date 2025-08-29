@@ -75,7 +75,6 @@ def fetch_and_render(  # noqa: PLR0915, PLR0912
         job.status = JobStatus.in_progress
         db.commit()
 
-        # 👇 początek: progress=0
         logger.info(">>> update_state: start (0%%)")
         self.update_state(state="PROGRESS", meta={"progress": 0})
 
@@ -93,7 +92,7 @@ def fetch_and_render(  # noqa: PLR0915, PLR0912
 
         total = len(data)
         if total == 0:
-            logger.info("Brak danych do przetworzenia")
+            logger.info("No data to process")
             self.update_state(state="SUCCESS", meta={"progress": 100, "items": 0})
             job.status = JobStatus.done
             job.result_summary = "Fetched 0 items"
@@ -167,7 +166,7 @@ def analyze_custom_field(_: Task, field_to_analyze: str, issue_keys: list[str]) 
 
     field_to_analyze_id = jira.find_field_id(field_to_analyze)
     if not field_to_analyze_id:
-        rnt_err = f"Nie znaleziono pola o nazwie {field_to_analyze}"
+        rnt_err = f"No field named {field_to_analyze} found"
         raise RuntimeError(rnt_err)
 
     with SessionLocal() as db:
@@ -189,7 +188,7 @@ def analyze_custom_field(_: Task, field_to_analyze: str, issue_keys: list[str]) 
                     result.setdefault(category, 0)
                     result[category] += 1
             except Exception as e:
-                r_err = f"Błąd analizowania issue {issue_key}: {e!s}"
+                r_err = f"Error occurred while analyzing issue {issue_key}: {e!s}"
                 raise RuntimeError(r_err) from e
 
         db_result = CustomFieldAnalysisResult(
@@ -206,7 +205,7 @@ def analyze_custom_field(_: Task, field_to_analyze: str, issue_keys: list[str]) 
 
 @celery_app.task(bind=True, name="src.workers.tasks.full_db_refresh")
 def full_db_refresh(self: Task, batch_size: int = 100) -> int:
-    """Odświeża wszystkie zgłoszenia z bazy, używając sync_issues_by_keys."""
+    """Syncing all issues from the database using sync_issues_by_keys."""
     setup_logging()
     refreshed = 0
     db: Session = SessionLocal()
@@ -216,10 +215,10 @@ def full_db_refresh(self: Task, batch_size: int = 100) -> int:
         keys = [row.issue_key for row in db.query(FetchJobResult.issue_key).all()]
 
         if not keys:
-            logger.info("Brak zgłoszeń w bazie do odświeżenia.")
+            logger.info("There are no issues in the database to sync.")
             return 0
 
-        logger.info("Rozpoczynam odświeżanie %d zgłoszeń", len(keys))
+        logger.info("Starting sync for %d issues", len(keys))
 
         # Batchowanie
         for i in range(0, len(keys), batch_size):
@@ -228,17 +227,17 @@ def full_db_refresh(self: Task, batch_size: int = 100) -> int:
             refreshed += count
 
             logger.info(
-                "Odświeżono batch %d-%d (%d zgłoszeń)",
+                "Synced batch %d-%d (%d issues)",
                 i,
                 i + len(batch) - 1,
                 count,
             )
 
-        logger.info("Zakończono odświeżanie. Łącznie %d zgłoszeń.", refreshed)
+        logger.info("Sync completed. Total %d issues.", refreshed)
         return refreshed
 
     except Exception as e:
-        logger.exception("Błąd podczas full_db_refresh: %s", e)
+        logger.exception("Error during full_db_refresh: %s", e)
         raise
     finally:
         db.close()
