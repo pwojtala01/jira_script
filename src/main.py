@@ -1,6 +1,5 @@
 """src.main.py."""
 
-import io
 import logging
 import os
 import uuid
@@ -219,24 +218,18 @@ def get_result(job_id: str, db: Annotated[Session, Depends(get_db)]) -> list[dic
 
 @app.get("/fetch/{issue_key}/export/csv")
 def export_csv(issue_key: str, db: Annotated[Session, Depends(get_db)]) -> StreamingResponse:
-    """Exporting .csv."""
+    """Exporting .xlsx for a single Issue."""
     result = db.query(FetchJobResult).filter(FetchJobResult.issue_key == issue_key).first()
     if not result:
         raise HTTPException(status_code=404, detail="Result not found")
 
-    data = convert_to_issue_data(result.data) if result.data is not None else []
+    raw_status_history = (result.data or {}).get("status_history") or []
+    data = convert_to_issue_data(result.data) if result.data is not None else None
+
     if not data:
-        raise HTTPException(status_code=400, detail="No data to generate .csv.")
+        raise HTTPException(status_code=400, detail="No data to generate .xlsx.")
 
-    renderer = CSVRenderer()
-    csv_string = renderer.render_to_string(data)
-    buffer = io.StringIO(csv_string)
-
-    return StreamingResponse(
-        buffer,
-        media_type="text/csv",
-        headers={"Content-Disposition": f"attachment; filename=result_{issue_key}.csv"},
-    )
+    return CSVRenderer.render_issue(data, raw_status_history)
 
 
 @app.get("/fetch/{issue_key}/export/graph")

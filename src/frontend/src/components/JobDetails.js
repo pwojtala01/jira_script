@@ -30,13 +30,13 @@ function JobDetails() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `wynik_${issueKey}.csv`;
+      a.download = `wynik_${issueKey}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      alert('Wystąpił błąd przy pobieraniu CSV');
+      alert('Wystąpił błąd przy pobieraniu XLSX');
       console.error(err);
     }
   };
@@ -74,7 +74,7 @@ function JobDetails() {
 
       <div className="jobdetails-controls">
         <button onClick={handleExportCSV} className="jobdetails-export-button">
-          Eksportuj do CSV
+          Eksportuj do XLSX
         </button>
         <button onClick={handleExportGraph} className="jobdetails-export-button">
           Eksportuj jako graf

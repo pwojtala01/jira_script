@@ -3,7 +3,9 @@
 import csv
 import io
 import re
+from collections.abc import Iterable
 from datetime import timedelta
+from typing import Any
 
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
@@ -55,7 +57,116 @@ class CSVRenderer(Renderer):
 
         return output.getvalue()
 
-    def render_raport(self, payload: QuarterlyPayload) -> StreamingResponse:  # noqa: PLR0915
+    @staticmethod
+    def render_issue(  # noqa: PLR0915
+        data: IssueData, raw_status_history: Iterable[dict[str, Any]] | None = None
+    ) -> StreamingResponse:
+        """Export single Issue to XLSX."""
+        try:
+            cfg = get_config()
+            jira_base = str(cfg.jira_url).rstrip("/") if getattr(cfg, "jira_url", None) else ""
+
+            def _build_browse_url(key: str | None) -> str | None:
+                if not jira_base or not key or key == "INNE":
+                    return None
+                return f"{jira_base}/browse/{key}"
+
+            full_status_time = timedelta(0)
+            key = data.key
+            summary = data.summary
+            assignee = data.assignee
+
+            raw_times = []
+            if raw_status_history:
+                for s in raw_status_history:
+                    raw_times.append(s.get("time_spent"))
+
+            status_transitions: list[str] = []
+            for idx, status in enumerate(data.status_history or []):
+                transition = f"{status.from_status} -> {status.to_status}"
+
+                # sumowanie po timedelta (z modelu)
+                full_status_time += status.time_spent
+
+                # do wyświetlenia: surowy tekst z bazy jeżeli jest, inaczej fallback
+                raw_text = raw_times[idx] if idx < len(raw_times) else None
+                display_time = raw_text if (isinstance(raw_text, str) and raw_text.strip()) else str(status.time_spent)
+
+                status_transitions.append(f"{transition} : {display_time}")
+
+            total_seconds = int(full_status_time.total_seconds())
+            days = total_seconds // 86400
+            hours = (total_seconds % 86400) // 3600
+            minutes = (total_seconds % 3600) // 60
+            full_time_str = f"{days} days {hours} hours {minutes} minutes"
+
+            wb = Workbook()
+            ws = wb.active
+            ws.title = "Issue"
+
+            headers = [
+                "Issue Key",
+                "Summary",
+                "Assignee",
+                "Status transitions and times",
+                "Full time spent",
+            ]
+
+            header_fill = PatternFill("solid", fgColor="E6EEF9")
+            header_font = Font(bold=True)
+            thin = Side(style="thin", color="CCCCCC")
+            header_border = Border(top=thin, left=thin, right=thin, bottom=thin)
+            center = Alignment(vertical="center")
+
+            ws.append(headers)
+            for col_idx, _ in enumerate(headers, start=1):
+                cell = ws.cell(row=1, column=col_idx)
+                cell.fill = header_fill
+                cell.font = header_font
+                cell.border = header_border
+                cell.alignment = center
+
+            row_idx = 2
+            key_cell = ws.cell(row=row_idx, column=1, value=key or "")
+            url = _build_browse_url(key)
+            if url:
+                key_cell.hyperlink = url
+                key_cell.font = Font(color="0563C1", underline="single")
+
+            ws.cell(row=row_idx, column=2, value=summary or "")
+            ws.cell(row=row_idx, column=3, value=assignee or "")
+
+            st_cell = ws.cell(row=row_idx, column=4, value="\n".join(status_transitions))
+            st_cell.alignment = Alignment(wrap_text=True, vertical="top")
+
+            ws.cell(row=row_idx, column=5, value=full_time_str)
+
+            for col in ws.columns:
+                max_len = 0
+                col_letter = col[0].column_letter
+                for cell in col:
+                    val = "" if cell.value is None else str(cell.value)
+                    max_len = max(max_len, len(val))
+                ws.column_dimensions[col_letter].width = min(max(12, max_len + 2), 100)
+
+            ws.freeze_panes = "A2"
+
+            bio = io.BytesIO()
+            wb.save(bio)
+            bio.seek(0)
+
+            fname = f"issue_{(key or 'unknown').replace('/', '-')}.xlsx"
+            headers_resp = {"Content-Disposition": f'attachment; filename="{fname}"'}
+            return StreamingResponse(
+                bio,
+                media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                headers=headers_resp,
+            )
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Export XLSX failed: {e}") from e
+
+    @staticmethod
+    def render_raport(payload: QuarterlyPayload) -> StreamingResponse:  # noqa: PLR0915
         """Render method for report (/quarterly)."""
         try:
             cfg = get_config()
