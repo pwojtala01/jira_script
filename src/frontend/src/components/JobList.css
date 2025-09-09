@@ -172,3 +172,36 @@
   background-color: #0056b3;
 }
 
+/* Panel zbiorczych eksportów */
+.bulk-export-panel {
+  margin-top: 12px;
+}
+
+/* Rząd z kontrolkami eksportu — spójny odstęp pomiędzy elementami */
+.bulk-export-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;            /* główny odstęp między elementami */
+  margin-top: 6px;
+}
+
+/* Checkbox + label estetyczniej */
+.bulk-export-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 0;      /* gap załatwia odstęp */
+}
+
+/* Dodatkowa klasa dla wiersza z przyciskami — fallback jeśli gap by nie działał */
+.bulk-export-actions .joblist-button {
+  margin: 0;            /* zerujemy marginesy przycisków */
+}
+
+/* Fallback na przeglądarki bez wsparcia flex-gap (rzadko, ale bywa) */
+@supports not (gap: 12px) {
+  .bulk-export-actions .joblist-button + .joblist-button {
+    margin-left: 12px;  /* zapewnia odstęp między ZIP i XLSX */
+  }
+}

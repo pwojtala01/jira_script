@@ -16,7 +16,7 @@ from src.core.models import IssueData
 from src.models.fetch import Metrics, QuarterlyPayload
 from src.render.base import Renderer
 from src.utils.config import get_config
-from src.utils.time import _fmt_date_ymd, _format_seconds_dhm
+from src.utils.time import _fmt_date_ymd, _format_seconds_dhm, convert_dates
 
 
 class CSVRenderer(Renderer):
@@ -59,9 +59,13 @@ class CSVRenderer(Renderer):
 
     @staticmethod
     def render_issue(  # noqa: PLR0915
-        data: IssueData, raw_status_history: Iterable[dict[str, Any]] | None = None
-    ) -> StreamingResponse:
-        """Export single Issue to XLSX."""
+        data: IssueData,
+        raw_status_history: Iterable[dict[str, Any]] | None = None,
+        *,
+        as_bytes: bool = False,
+        filename: str | None = None,
+    ) -> StreamingResponse | tuple[str, bytes]:
+        """Export single issue."""
         try:
             cfg = get_config()
             jira_base = str(cfg.jira_url).rstrip("/") if getattr(cfg, "jira_url", None) else ""
@@ -76,6 +80,9 @@ class CSVRenderer(Renderer):
             summary = data.summary
             assignee = data.assignee
 
+            raw = convert_dates(data.created)
+            created = _fmt_date_ymd(str(raw) if isinstance(raw, (str | type(None))) else None)
+
             raw_times = []
             if raw_status_history:
                 for s in raw_status_history:
@@ -85,10 +92,8 @@ class CSVRenderer(Renderer):
             for idx, status in enumerate(data.status_history or []):
                 transition = f"{status.from_status} -> {status.to_status}"
 
-                # sumowanie po timedelta (z modelu)
                 full_status_time += status.time_spent
 
-                # do wyświetlenia: surowy tekst z bazy jeżeli jest, inaczej fallback
                 raw_text = raw_times[idx] if idx < len(raw_times) else None
                 display_time = raw_text if (isinstance(raw_text, str) and raw_text.strip()) else str(status.time_spent)
 
@@ -110,6 +115,7 @@ class CSVRenderer(Renderer):
                 "Assignee",
                 "Status transitions and times",
                 "Full time spent",
+                "Created",
             ]
 
             header_fill = PatternFill("solid", fgColor="E6EEF9")
@@ -140,7 +146,9 @@ class CSVRenderer(Renderer):
             st_cell.alignment = Alignment(wrap_text=True, vertical="top")
 
             ws.cell(row=row_idx, column=5, value=full_time_str)
+            ws.cell(row=row_idx, column=6, value=created)
 
+            # Auto-fit
             for col in ws.columns:
                 max_len = 0
                 col_letter = col[0].column_letter
@@ -155,7 +163,11 @@ class CSVRenderer(Renderer):
             wb.save(bio)
             bio.seek(0)
 
-            fname = f"issue_{(key or 'unknown').replace('/', '-')}.xlsx"
+            fname = filename or f"issue_{(key or 'unknown').replace('/', '-')}.xlsx"
+
+            if as_bytes:
+                return fname, bio.read()
+
             headers_resp = {"Content-Disposition": f'attachment; filename="{fname}"'}
             return StreamingResponse(
                 bio,
@@ -164,6 +176,130 @@ class CSVRenderer(Renderer):
             )
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Export XLSX failed: {e}") from e
+
+    @staticmethod
+    def render_issues_aggregate(  # noqa: PLR0915
+        issues: list[IssueData],
+        raw_histories_by_key: dict[str, list[dict[str, Any]]] | None = None,
+        *,
+        filename: str | None = None,
+    ) -> StreamingResponse:
+        """Export aggregated issues."""
+        try:
+            cfg = get_config()
+            jira_base = str(getattr(cfg, "jira_url", "") or "").rstrip("/")
+
+            def _build_browse_url(key: str | None) -> str | None:
+                if not jira_base or not key or key == "INNE":
+                    return None
+                return f"{jira_base}/browse/{key}"
+
+            headers = [
+                "Issue Key",
+                "Summary",
+                "Assignee",
+                "Status transitions and times",
+                "Full time spent",
+                "Created",
+            ]
+
+            header_fill = PatternFill("solid", fgColor="E6EEF9")
+            header_font = Font(bold=True)
+            thin = Side(style="thin", color="CCCCCC")
+            header_border = Border(top=thin, left=thin, right=thin, bottom=thin)
+            center = Alignment(vertical="center")
+            wrap_top = Alignment(wrap_text=True, vertical="top")
+
+            def _autofit(ws: Workbook.active, min_w: int = 12, max_w: int = 100, pad: int = 2) -> None:
+                for col in ws.columns:
+                    try:
+                        col_letter = col[0].column_letter
+                    except Exception:
+                        continue
+                    max_len = 0
+                    for cell in col:
+                        val = "" if cell.value is None else str(cell.value)
+                        max_len = max(max_len, len(val))
+                    ws.column_dimensions[col_letter].width = min(max(min_w, max_len + pad), max_w)
+
+            def _full_time_str_from_statuses(statuses: Iterable[Any]) -> str:
+                full_status_time = timedelta(0)
+                for st in statuses or []:
+                    full_status_time += st.time_spent or timedelta(0)
+                total_seconds = int(full_status_time.total_seconds())
+                days = total_seconds // 86400
+                hours = (total_seconds % 86400) // 3600
+                minutes = (total_seconds % 3600) // 60
+                return f"{days} days {hours} hours {minutes} minutes"
+
+            wb = Workbook()
+            ws = wb.active
+            ws.title = "Issues"
+
+            ws.append(headers)
+            for col_idx in range(1, len(headers) + 1):
+                cell = ws.cell(row=1, column=col_idx)
+                cell.fill = header_fill
+                cell.font = header_font
+                cell.border = header_border
+                cell.alignment = center
+
+            row_idx = 2
+            for item in issues:
+                key = item.key
+                summary = item.summary
+                assignee = item.assignee
+                raw = convert_dates(getattr(item, "created", None))
+                created_str = _fmt_date_ymd(str(raw) if isinstance(raw, (str | type(None))) else None)
+
+                sh = list(item.status_history or [])
+                raw_list = (raw_histories_by_key or {}).get(key or "", []) or []
+
+                status_transitions: list[str] = []
+                for i, st in enumerate(sh):
+                    transition = f"{st.from_status} -> {st.to_status}"
+                    raw_text = raw_list[i].get("time_spent") if i < len(raw_list) else None
+                    display_time = (
+                        raw_text if (isinstance(raw_text, str) and str(raw_text).strip()) else str(st.time_spent)
+                    )
+                    status_transitions.append(f"{transition} : {display_time}")
+
+                full_time_str = _full_time_str_from_statuses(sh)
+
+                key_cell = ws.cell(row=row_idx, column=1, value=key or "")
+                url = _build_browse_url(key)
+                if url:
+                    key_cell.hyperlink = url
+                    key_cell.font = Font(color="0563C1", underline="single")
+
+                ws.cell(row=row_idx, column=2, value=summary or "")
+                ws.cell(row=row_idx, column=3, value=assignee or "")
+
+                st_cell = ws.cell(row=row_idx, column=4, value="\n".join(status_transitions))
+                st_cell.alignment = wrap_top
+
+                ws.cell(row=row_idx, column=5, value=full_time_str)
+                ws.cell(row=row_idx, column=6, value=created_str)
+
+                row_idx += 1
+
+            # Auto-fit
+            _autofit(ws, max_w=100)
+            ws.freeze_panes = "A2"
+
+            bio = io.BytesIO()
+            wb.save(bio)
+            bio.seek(0)
+
+            fname = filename or f"issues_{len(issues)}.xlsx"
+            headers_resp = {"Content-Disposition": f'attachment; filename="{fname}"'}
+            return StreamingResponse(
+                bio,
+                media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                headers=headers_resp,
+            )
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Aggregate XLSX failed: {e}") from e
 
     @staticmethod
     def render_raport(payload: QuarterlyPayload) -> StreamingResponse:  # noqa: PLR0915

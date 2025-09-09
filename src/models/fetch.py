@@ -2,9 +2,9 @@
 
 from datetime import date, datetime
 from enum import Enum
-from typing import Any
+from typing import Any, Literal, cast
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class FetchStatusResponse(BaseModel):
@@ -91,3 +91,20 @@ class QuarterlyPayload(BaseModel):
     date_from: date
     date_to: date
     teams: dict[str, TeamBucket]
+
+
+class BulkExportRequest(BaseModel):
+    """Bulk export request data model (for graph/.xlsx export)."""
+
+    issue_keys: list[str] = []
+    types: list[Literal["xlsx", "graph"]] = Field(
+        default_factory=lambda: cast(list[Literal["xlsx", "graph"]], ["xlsx"])
+    )
+    filename: str | None = None
+
+
+class BulkIssuesExportPayload(BaseModel):
+    """Bulk issues export payload (for aggregation .xlsx)."""
+
+    issue_keys: list[str]
+    filename: str | None = None

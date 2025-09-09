@@ -1,13 +1,17 @@
 """src.main.py."""
 
+import io
+import json
 import logging
 import os
 import uuid
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
+from contextlib import suppress
 from datetime import UTC, date, datetime, time
 from types import MappingProxyType
 from typing import Annotated, Any, cast
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from celery.result import AsyncResult
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Response
@@ -20,9 +24,17 @@ from src.core.celery_app import celery_app
 from src.core.changelog import convert_to_issue_data
 from src.core.custom_field import extract_client_and_title, get_last_commit_update_offline
 from src.core.kafka_publisher import publish_sync_request
+from src.core.models import IssueData
 from src.db.database import SessionLocal, engine, get_db
 from src.db.models import Base, CustomFieldAnalysisResult, FetchJob, FetchJobResult, JobStatus
-from src.models.fetch import FccVersionDataRequest, FetchJobResponse, FieldAnalysisRequest, QuarterlyPayload
+from src.models.fetch import (
+    BulkExportRequest,
+    BulkIssuesExportPayload,
+    FccVersionDataRequest,
+    FetchJobResponse,
+    FieldAnalysisRequest,
+    QuarterlyPayload,
+)
 from src.render.csv import CSVRenderer
 from src.render.graph import GraphRenderer
 from src.utils.config import get_config, get_teams
@@ -229,7 +241,7 @@ def export_csv(issue_key: str, db: Annotated[Session, Depends(get_db)]) -> Strea
     if not data:
         raise HTTPException(status_code=400, detail="No data to generate .xlsx.")
 
-    return CSVRenderer.render_issue(data, raw_status_history)
+    return cast(StreamingResponse, CSVRenderer.render_issue(data, raw_status_history, as_bytes=False))
 
 
 @app.get("/fetch/{issue_key}/export/graph")
@@ -251,6 +263,101 @@ def export_graph(issue_key: str, db: Annotated[Session, Depends(get_db)]) -> Res
         media_type="image/png",
         headers={"Content-Disposition": f"attachment; filename=job{issue_key}_graph.png"},
     )
+
+
+@app.post("/fetch/export/all")
+def export_all_issues(req: BulkExportRequest, db: Annotated[Session, Depends(get_db)]) -> StreamingResponse:
+    """Exporting filtered issues (graph/.xlsx)."""
+    if not req.issue_keys:
+        raise HTTPException(status_code=400, detail="Brak issue_keys do eksportu.")
+
+    unique_keys = list(dict.fromkeys(k.strip() for k in req.issue_keys if k and k.strip()))
+    if not unique_keys:
+        raise HTTPException(status_code=400, detail="Lista issue_keys pusta po oczyszczeniu.")
+
+    generate_xlsx = "xlsx" in req.types
+    generate_graph = "graph" in req.types
+    if not (generate_xlsx or generate_graph):
+        raise HTTPException(status_code=400, detail='Parametr "types" musi zawierać przynajmniej "xlsx" lub "graph".')
+
+    results = db.query(FetchJobResult).filter(FetchJobResult.issue_key.in_(unique_keys)).all()
+    found_by_key = {r.issue_key: r for r in results}
+
+    memfile = io.BytesIO()
+    errors: list[dict[str, Any]] = []
+
+    with ZipFile(memfile, mode="w", compression=ZIP_DEFLATED) as z:
+        for key in unique_keys:
+            r = found_by_key.get(key)
+            if not r:
+                errors.append({"issue_key": key, "error": "Result not found"})
+                continue
+
+            try:
+                data = convert_to_issue_data(r.data) if r.data is not None else None
+                if not data:
+                    errors.append({"issue_key": key, "error": "Empty data"})
+                    continue
+
+                raw_status_history: Iterable[dict[str, Any]] = (r.data or {}).get("status_history") or []
+
+                if generate_xlsx:
+                    fname_xlsx, bytes_xlsx = cast(
+                        tuple[str, bytes],
+                        CSVRenderer.render_issue(
+                            data,
+                            raw_status_history,
+                            as_bytes=True,
+                            filename=f"issue_{key}.xlsx",
+                        ),
+                    )
+                    z.writestr(fname_xlsx, bytes_xlsx)
+
+                if generate_graph:
+                    buf = GraphRenderer().render_single_graph(data)
+                    z.writestr(f"issue_{key}.png", buf.getvalue())
+
+            except Exception as ex:
+                errors.append({"issue_key": key, "error": f"{type(ex).__name__}: {ex}"})
+
+        if errors:
+            z.writestr("errors.json", json.dumps(errors, ensure_ascii=False, indent=2))
+
+    memfile.seek(0)
+    zip_name = req.filename or f"export_{len(unique_keys)}_issues.zip"
+    headers = {"Content-Disposition": f'attachment; filename="{zip_name}"'}
+    return StreamingResponse(memfile, media_type="application/zip", headers=headers)
+
+
+@app.post("/fetch/export/aggregate")
+def export_aggregate_issues(
+    payload: BulkIssuesExportPayload,
+    db: Annotated[Session, Depends(get_db)],
+) -> StreamingResponse:
+    """Exporting aggregated issues."""
+    keys = [k.strip() for k in (payload.issue_keys or []) if k and k.strip()]
+    if not keys:
+        raise HTTPException(status_code=400, detail="Brak kluczy issue do eksportu.")
+
+    rows = db.query(FetchJobResult).filter(FetchJobResult.issue_key.in_(keys)).all()
+    if not rows:
+        raise HTTPException(status_code=404, detail="Nie znaleziono wyników dla podanych kluczy.")
+
+    issues: list[IssueData] = []
+    raw_histories_by_key: dict[str, list[dict[str, Any]]] = {}
+
+    for r in rows:
+        data = convert_to_issue_data(r.data) if r.data is not None else None
+        if not data:
+            continue
+        issues.append(data)
+        raw_histories_by_key[r.issue_key] = (r.data or {}).get("status_history") or []
+
+    if not issues:
+        raise HTTPException(status_code=400, detail="Brak poprawnych danych do agregacji.")
+
+    fname = payload.filename or f"issues_{len(issues)}.xlsx"
+    return CSVRenderer.render_issues_aggregate(issues, raw_histories_by_key, filename=fname)
 
 
 @app.post("/analyze-field")
@@ -590,6 +697,178 @@ def get_quarterly_epic_metrics(  # noqa: PLR0915
         "date_to": date_to,
         "jira_base_url": str(jira.jira_url).rstrip("/"),
         "teams": output,
+    }
+
+
+@app.get("/quarterly/details")
+def get_quarterly_epic_details(  # noqa: PLR0915
+    date_from: Annotated[date, Query(description="YYYY-MM-DD")],
+    date_to: Annotated[date, Query(description="YYYY-MM-DD")],
+    team: Annotated[str, Query(description="Nazwa zespołu (tak jak w /quarterly)")],
+    epic_key: Annotated[str, Query(description="Klucz epika lub 'INNE'")],
+    board_id: Annotated[int | None, Query(description="Opcjonalne: ID boardu (domyślnie 74)")] = None,
+) -> dict[str, Any]:
+    """Show epic details."""
+    if date_to < date_from:
+        raise HTTPException(status_code=400, detail="date_to cannot be earlier than date_from")
+    if not team:
+        raise HTTPException(status_code=400, detail="Parametr 'team' jest wymagany")
+    if not epic_key:
+        raise HTTPException(status_code=400, detail="Parametr 'epic_key' jest wymagany")
+
+    start_dt = datetime.combine(date_from, time.min, tzinfo=UTC)
+    end_dt = datetime.combine(date_to, time.max, tzinfo=UTC)
+
+    cfg = get_config()
+    effective_board_id = board_id or 74
+
+    jira = JiraClient(cfg)
+    sp_fields = jira.get_story_points_fields()
+
+    # Sprinty tylko dla wskazanego zespołu
+    all_sprints = jira.list_sprints_for_board(effective_board_id)
+    team_sprints = jira.filter_sprints_for_team_and_range(all_sprints, team, start_dt, end_dt)
+    if not team_sprints:
+        # Brak sprintów => brak szczegółów
+        return {
+            "team": team,
+            "epic_key": epic_key,
+            "epic": None if epic_key != "INNE" else {"key": "INNE", "summary": "INNE"},
+            "split": {
+                "epic": {"story_points": 0.0, "time_spent_seconds": 0, "tasks": 0, "bugs": 0},
+                "tasks": {"story_points": 0.0, "time_spent_seconds": 0, "tasks": 0, "bugs": 0},
+            },
+            "items": [],  # lista root-tasków (dla 'INNE' lub epika)
+            "sprints": [str(sp.get("name") or "") for sp in team_sprints],
+        }
+
+    sprint_ids = [sp["id"] for sp in team_sprints if sp.get("id") is not None]
+
+    # Pełna pula issues ze sprintów -> mapowanie epików
+    sprint_issues_full = jira.get_sprint_issues(sprint_ids)
+    sprint_by_key = {it["key"]: it for it in sprint_issues_full if it.get("key")}
+    epic_by_issue_key: dict[str, str | None] = {}
+    for it in sprint_issues_full:
+        epic_by_issue_key[it["key"]] = jira._extract_epic_key_from_issue(it)
+
+    # DONE-issues (na nich liczymy metryki) + okna sprintów
+    done_issues = jira.get_done_issues_in_sprints(sprint_ids, sp_fields)
+    done_by_key = {it["key"]: it for it in done_issues if it.get("key")}
+
+    windows_by_issue = jira.build_issue_windows_from_sprints(team_sprints)  # okna per issue
+    team_windows = jira.get_windows_for_sprints(team_sprints)  # zmergowane okna teamu (dla epika)
+
+    # Agregacja per ROOT w obrębie DONE-issues (worklog w oknach sprintów danego issue)
+    per_root = jira.aggregate_per_root_done_issues_in_windows(
+        done_issues, sp_fields=sp_fields, windows_by_issue=windows_by_issue
+    )
+
+    # Przypięcie roota do epika po łańcuchu parentów
+    _done_view: Mapping[str, Any] = MappingProxyType(done_by_key)
+    _spr_view: Mapping[str, Any] = MappingProxyType(sprint_by_key)
+    _epic_map: Mapping[str, Any] = MappingProxyType(epic_by_issue_key)
+
+    def _parent_key_of(ikey: str) -> str | None:
+        node = _done_view.get(ikey) or _spr_view.get(ikey)
+        if not node:
+            return None
+        f = node.get("fields") or {}
+        return (f.get("parent") or {}).get("key")
+
+    def resolve_epic_for_issue(ikey: str) -> str | None:
+        seen: set[str] = set()
+        cur: str | None = ikey
+        while cur and cur not in seen:
+            seen.add(cur)
+            ekey = cast(str | None, _epic_map.get(cur))
+            if ekey:
+                return ekey
+            cur = _parent_key_of(cur)
+        return None
+
+    # Wybór root-tasków do detailsów (epik lub INNE)
+    if epic_key != "INNE":
+        selected_roots = [rk for rk in per_root if resolve_epic_for_issue(rk) == epic_key]
+        if not selected_roots:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Epik {epic_key} nie występuje w wybranym zakresie/sprintach dla zespołu {team}.",
+            )
+    else:
+        selected_roots = [rk for rk in per_root if resolve_epic_for_issue(rk) is None]
+
+    # Sumy TASKS i lista pozycji (root-tasków)
+    def _empty_metrics() -> dict[str, float | int]:
+        return {"story_points": 0.0, "time_spent_seconds": 0, "tasks": 0, "bugs": 0}
+
+    tasks_total = _empty_metrics()
+    items: list[dict[str, Any]] = []
+    for rk in sorted(selected_roots):
+        metr = per_root.get(rk) or _empty_metrics()
+
+        tasks_total["story_points"] = float(tasks_total["story_points"]) + float(metr.get("story_points", 0) or 0)
+        tasks_total["time_spent_seconds"] = int(tasks_total["time_spent_seconds"]) + int(
+            metr.get("time_spent_seconds", 0) or 0
+        )
+        tasks_total["tasks"] = int(tasks_total["tasks"]) + int(metr.get("tasks", 0) or 0)
+        tasks_total["bugs"] = int(tasks_total["bugs"]) + int(metr.get("bugs", 0) or 0)
+
+        src = done_by_key.get(rk) or sprint_by_key.get(rk) or {}
+        f = src.get("fields") or {}
+        issue_type = (f.get("issuetype") or {}).get("name") or ""
+        items.append(
+            {
+                "key": rk,
+                "summary": f.get("summary"),
+                "issue_type": issue_type,
+                "is_bug": jira._is_bug(f),
+                "metrics": {
+                    "story_points": float(metr.get("story_points", 0) or 0),
+                    "time_spent_seconds": int(metr.get("time_spent_seconds", 0) or 0),
+                    "tasks": int(metr.get("tasks", 0) or 0),
+                    "bugs": int(metr.get("bugs", 0) or 0),
+                },
+            }
+        )
+
+    # Metryki EPICa (tylko sam epik) oraz metadane epika
+    epic_meta: dict[str, Any] | None = None
+    epic_self = _empty_metrics()
+
+    if epic_key != "INNE":
+        epics_raw = jira.fetch_epics([epic_key])
+        e_issue = epics_raw[0] if epics_raw else {"key": epic_key, "fields": {}}
+        f = e_issue.get("fields") or {}
+        epic_meta = {
+            "key": e_issue.get("key", epic_key),
+            "summary": f.get("summary"),
+            "status": (f.get("status") or {}).get("name"),
+            "created": f.get("created"),
+            "updated": f.get("updated"),
+        }
+        # SP epika + worklog epika w oknach sprintów zespołu
+        epic_self["story_points"] = float(jira._read_story_points(f, sp_fields))
+        if team_windows:
+            with suppress(Exception):
+                epic_self["time_spent_seconds"] = int(jira._get_worklog_seconds_in_windows(epic_key, team_windows))
+
+    else:
+        epic_meta = {"key": "INNE", "summary": "INNE"}
+
+    return {
+        "team": team,
+        "epic_key": epic_key,
+        "epic": epic_meta,  # None tylko gdy brak i nie 'INNE'
+        "split": {
+            "epic": epic_self,  # tylko metryki własne epika (SP + time; tasks/bugs = 0)
+            "tasks": tasks_total,  # suma root-tasków przypiętych do epika lub do kubełka 'INNE'
+        },
+        "items": items,  # lista root-tasków (dla 'INNE' to wszystkie z kubełka)
+        "sprints": [str(sp.get("name") or "") for sp in team_sprints],
+        "jira_base_url": str(jira.jira_url).rstrip("/"),
+        "board_id": effective_board_id,
+        "date_from": date_from,
+        "date_to": date_to,
     }
 
 

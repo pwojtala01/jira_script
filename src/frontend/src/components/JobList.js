@@ -20,6 +20,17 @@ function JobList() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
 
+  // Eksport „Pobierz wszystko” (ZIP z pojedynczymi plikami)
+  const [exportingAll, setExportingAll] = useState(false);
+  const [exportXlsx, setExportXlsx] = useState(true);
+  const [exportGraph, setExportGraph] = useState(false);
+
+  // Eksport „Agreguj wszystko” (jeden XLSX)
+  const [aggregatingAll, setAggregatingAll] = useState(false);
+
+  // UI
+  const [uiError, setUiError] = useState(null);
+
   const navigate = useNavigate();
 
   const loadResults = () => {
@@ -125,35 +136,28 @@ function JobList() {
 
   const endOfDay = (date) => {
     const newDate = new Date(date);
-    newDate.setHours(23, 59, 59, 999); // Maksymalny czas w danym dniu
+    newDate.setHours(23, 59, 59, 999);
     return newDate;
   };
 
   const applyFilters = useCallback(() => {
     if (!results || results.length === 0) return;
 
-    // Przekształć wyniki: upewniamy się, że każdy `item.created` to obiekt `Date`
     const updatedResults = results.map(item => ({
       ...item,
-      created: new Date(item.created), // Konwersja na obiekt Date
+      created: new Date(item.created),
     }));
 
     let filtered = updatedResults;
 
-    // Filtruj po dacie początkowej (>= startOfDay)
     if (startDate) {
       const start = startOfDay(new Date(startDate));
-      filtered = filtered.filter(
-        (item) => item.created >= start
-      );
+      filtered = filtered.filter((item) => item.created >= start);
     }
 
-    // Filtruj po dacie końcowej (<= endOfDay)
     if (endDate) {
       const end = endOfDay(new Date(endDate));
-      filtered = filtered.filter(
-        (item) => item.created <= end
-      );
+      filtered = filtered.filter((item) => item.created <= end);
     }
 
     setFilteredResults(filtered);
@@ -162,6 +166,101 @@ function JobList() {
   useEffect(() => {
     applyFilters();
   }, [applyFilters]);
+
+  // ===== Pobierz wszystko (ZIP) =====
+  const handleDownloadAll = async () => {
+    setUiError(null);
+
+    const keys = (filteredResults || []).map(r => r.issue_key).filter(Boolean);
+    const types = [
+      ...(exportXlsx ? ['xlsx'] : []),
+      ...(exportGraph ? ['graph'] : []),
+    ];
+
+    if (keys.length === 0) {
+      setUiError("Brak zadań po filtrach — nie ma co eksportować.");
+      return;
+    }
+    if (types.length === 0) {
+      setUiError("Wybierz co najmniej jeden typ eksportu (XLSX lub Graph).");
+      return;
+    }
+
+    setExportingAll(true);
+    try {
+      const res = await fetch('http://127.0.0.1:8000/fetch/export/all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          issue_keys: keys,
+          types,
+          filename: `export_${keys.length}_issues.zip`,
+        }),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text();
+        throw new Error(`Błąd eksportu: ${res.status} ${txt || ''}`);
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `export_${keys.length}_issues.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (e) {
+      setUiError(e.message || "Nie udało się pobrać ZIP-a.");
+    } finally {
+      setExportingAll(false);
+    }
+  };
+
+  // ===== Agreguj wszystko (jeden XLSX) =====
+  const handleAggregateAll = async () => {
+    setUiError(null);
+
+    const keys = (filteredResults || []).map(r => r.issue_key).filter(Boolean);
+    if (keys.length === 0) {
+      setUiError("Brak zadań po filtrach — nie ma co agregować.");
+      return;
+    }
+
+    setAggregatingAll(true);
+    try {
+      const fileN = `aggregate_${keys.length}_issues.xlsx`;
+      const res = await fetch('http://127.0.0.1:8000/fetch/export/aggregate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          issue_keys: keys,
+          filename: fileN,
+        }),
+      });
+
+      if (!res.ok) {
+        const txt = await res.text();
+        throw new Error(`Błąd agregacji: ${res.status} ${txt || ''}`);
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileN;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (e) {
+      setUiError(e.message || "Nie udało się pobrać XLSX.");
+    } finally {
+      setAggregatingAll(false);
+    }
+  };
 
   return (
     <div className="joblist-container">
@@ -251,6 +350,73 @@ function JobList() {
         </div>
       </div>
 
+            {/* Panel eksportu – działa na PRZEFILTROWANYCH wynikach */}
+      <div className="bulk-export-panel">
+        <div className="bulk-export-row">
+          <strong>Eksport przefiltrowanych zadań:</strong>
+          <span style={{ marginLeft: 8 }}>
+            Widoczne: <strong>{filteredResults.length}</strong>
+          </span>
+        </div>
+
+        <div className="bulk-export-row bulk-export-actions">
+          {/* Pobierz wszystko (ZIP) */}
+          <label>
+            <input
+              type="checkbox"
+              checked={exportXlsx}
+              onChange={(e) => setExportXlsx(e.target.checked)}
+            />
+            &nbsp;XLSX
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={exportGraph}
+              onChange={(e) => setExportGraph(e.target.checked)}
+            />
+            &nbsp;Graf (PNG)
+          </label>
+
+          <button
+            className="joblist-button"
+            onClick={handleDownloadAll}
+            disabled={
+              exportingAll ||
+              filteredResults.length === 0 ||
+              (!exportXlsx && !exportGraph)
+            }
+            title={
+              filteredResults.length === 0
+                ? "Najpierw ustaw filtry (lub pobierz/odśwież listę)."
+                : (!exportXlsx && !exportGraph ? "Wybierz rodzaj pliku do eksportu." : "Pobierz ZIP z plikami")
+            }
+          >
+            {exportingAll ? 'Eksportuję...' : 'Pobierz wszystko (ZIP)'}
+          </button>
+
+          {/* Agreguj wszystko (XLSX) */}
+          <button
+            className="joblist-button"
+            onClick={handleAggregateAll}
+            disabled={aggregatingAll || filteredResults.length === 0}
+            title={
+              filteredResults.length === 0
+                ? "Najpierw ustaw filtry (lub pobierz/odśwież listę)."
+                : "Jeden plik XLSX z wszystkimi zadaniami (Issues + Transitions)."
+            }
+          >
+            {aggregatingAll ? 'Agreguję…' : 'Agreguj wszystko (XLSX)'}
+          </button>
+        </div>
+
+        {uiError && (
+          <div className="joblist-error" style={{ marginTop: 8 }}>
+            <strong>Błąd:</strong> {uiError}
+          </div>
+        )}
+      </div>
+
       <h1>Lista zgłoszeń</h1>
       {loading ? (
         <div>Ładowanie danych...</div>
@@ -261,7 +427,7 @@ function JobList() {
           {filteredResults.map(result => (
             <li key={result.issue_key} className="joblist-li">
               <strong>Issue Key:</strong> {result.issue_key}<br />
-              <strong>Data utworzenia:</strong> {' '}
+              <strong>Data utworzenia:</strong>{' '}
               {new Date(result.created).toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" })}<br />
               <strong>Status:</strong> {result.status}<br />
               <strong>Aktualizacja:</strong>{' '}
