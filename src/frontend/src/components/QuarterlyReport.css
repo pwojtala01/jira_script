@@ -200,3 +200,56 @@
   border-radius: 9999px; /* pewność, że to "kółeczko/pill" */
   opacity: 0.95;
 }
+
+/* ===== Spinnery ===== */
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* uniwersalny spinner */
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 3px solid rgba(0,0,0,.1);
+  border-top-color: #007bff;
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+
+/* większy wariant do centrum ekranu / modala */
+.spinner-lg {
+  width: 32px;
+  height: 32px;
+  border-width: 4px;
+}
+
+/* spinner w przycisku (na białym tle) */
+.btn-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255,255,255,.5);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+  display: inline-block;
+  margin-right: 8px;
+  vertical-align: -2px;
+}
+
+/* centrum ładowania w treści */
+.loading-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  color: #6c757d;
+  font-size: 16px;
+  padding: 20px;
+}
+
+/* lekka wizualna informacja o disable dla buttonów */
+.btn-primary:disabled {
+  opacity: 0.85;
+  cursor: not-allowed;
+}

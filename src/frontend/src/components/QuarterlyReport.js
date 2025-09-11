@@ -318,7 +318,14 @@ function QuarterlyReport() {
               className="btn-primary"
               disabled={loading}
             >
-              {loading ? "Ładowanie..." : "Generuj raport"}
+              {loading ? (
+                <>
+                  <span className="btn-spinner" aria-hidden="true"></span>
+                  Ładowanie...
+                </>
+              ) : (
+                "Generuj raport"
+              )}
             </button>
 
             <button
@@ -327,7 +334,14 @@ function QuarterlyReport() {
               disabled={loading || exporting || !rawPayload}
               title={!rawPayload ? "Najpierw pobierz raport" : "Eksportuj do CSV"}
             >
-              {exporting ? "Eksportuję..." : "Eksport XLSX"}
+              {exporting ? (
+                <>
+                  <span className="btn-spinner" aria-hidden="true"></span>
+                  Eksportuję...
+                </>
+              ) : (
+                "Eksport XLSX"
+              )}
             </button>
           </div>
         </div>
@@ -343,7 +357,10 @@ function QuarterlyReport() {
 
         {/* Tabela / sekcje */}
         {loading ? (
-          <div className="loading-spinner">Ładowanie…</div>
+          <div className="loading-center">
+            <div className="spinner spinner-lg" role="status" aria-label="Ładowanie…"></div>
+            <div className="loading-text">Ładowanie…</div>
+          </div>
         ) : error ? (
           <div className="dashboard-error">Błąd: {error}</div>
         ) : rows.length === 0 ? (
@@ -472,8 +489,9 @@ function QuarterlyReport() {
         }
       >
         {detailsLoading ? (
-          <div className="loading-spinner" style={{ padding: 8 }}>
-            Ładowanie szczegółów…
+          <div className="loading-center" style={{ padding: 12 }}>
+            <div className="spinner spinner-lg" role="status" aria-label="Ładowanie szczegółów…"></div>
+            <div className="loading-text">Ładowanie szczegółów…</div>
           </div>
         ) : detailsError ? (
           <div className="dashboard-error">{detailsError}</div>
